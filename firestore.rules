@@ -1,0 +1,189 @@
+rules_version = '2';
+// Regras de segurança do Firestore · Calçados e Uniformes
+// Gestor: lê e altera tudo.
+// ADM: cadastra colaboradores e gere só o próprio time (cadastros com ownerId = ADM e registros com teamId = ADM).
+// Comprador: lê todos os pedidos e só aprova ou recusa os que estão na etapa dele.
+// Colaborador: lê e cria só o que é dele, nas etapas permitidas.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberPath() { return /databases/$(db)/documents/members/$(request.auth.uid); }
+    function isMember() { return signedIn() && exists(memberPath()); }
+    function member() { return get(memberPath()).data; }
+    function isManager() { return isMember() && member().role == 'manager'; }
+    function isAdmin() { return isMember() && member().role == 'admin'; }
+    function isBuyer() { return isMember() && member().role == 'buyer'; }
+    function me() { return member().userId; }
+    function userPath(id) { return /databases/$(db)/documents/users/$(id); }
+    function myOwner() { return get(userPath(me())).data.get('ownerId', null); }
+    function teamBefore(id) { return exists(userPath(id)) && get(userPath(id)).data.get('ownerId', null) == me() && get(userPath(id)).data.role == 'requester'; }
+    function teamAfter(id) { return existsAfter(userPath(id)) && getAfter(userPath(id)).data.get('ownerId', null) == me() && getAfter(userPath(id)).data.role == 'requester'; }
+    function setupPath() { return /databases/$(db)/documents/config/setup; }
+    function settingUp() {
+      return signedIn() && !exists(setupPath()) && existsAfter(setupPath())
+        && getAfter(setupPath()).data.by == request.auth.uid;
+    }
+    // tamanhos de uniforme travados: o colaborador assinou a confirmação de uma campanha que continua aberta
+    function campaignOpen(id) { return get(/databases/$(db)/documents/campaigns/$(id)).data.status == 'open'; }
+    function uniformLockedNow(u) { return u.get('uniformLock', null) != null && campaignOpen(u.uniformLock.campaignId); }
+    function sameUniform() {
+      return request.resource.data.get('sizes', {}).get('shirt', null) == resource.data.get('sizes', {}).get('shirt', null)
+        && request.resource.data.get('sizes', {}).get('shirtNote', '') == resource.data.get('sizes', {}).get('shirtNote', '')
+        && request.resource.data.get('sizes', {}).get('pants', null) == resource.data.get('sizes', {}).get('pants', null)
+        && request.resource.data.get('sizes', {}).get('pantsNote', '') == resource.data.get('sizes', {}).get('pantsNote', '');
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function same(k) { return request.resource.data.get(k, null) == resource.data.get(k, null); }
+
+    match /config/setup {
+      allow get: if true;
+      allow create: if signedIn() && !exists(setupPath()) && request.resource.data.by == request.auth.uid;
+    }
+
+    // matrícula -> e-mail técnico da conta de login (lido antes de entrar; não dá para listar)
+    match /logins/{m} {
+      allow get: if true;
+      allow create: if isManager() || settingUp() || (isAdmin() && teamAfter(request.resource.data.userId));
+      allow update: if isManager()
+        || (isAdmin() && teamBefore(resource.data.get('userId', '-')) && teamAfter(request.resource.data.userId));
+      allow delete: if isManager() || (isAdmin() && teamBefore(resource.data.get('userId', '-')));
+    }
+
+    match /members/{uid} {
+      allow get: if signedIn() && (uid == request.auth.uid || isManager());
+      allow list: if isManager();
+      allow create: if isManager()
+        || (settingUp() && uid == request.auth.uid && request.resource.data.role == 'manager')
+        || (isAdmin() && request.resource.data.role == 'requester' && teamAfter(request.resource.data.userId));
+      allow update: if isManager()
+        || (isAdmin() && resource.data.role == 'requester' && teamBefore(resource.data.userId)
+            && request.resource.data.role == 'requester' && teamAfter(request.resource.data.userId));
+      allow delete: if isManager() || (isAdmin() && resource.data.role == 'requester' && teamBefore(resource.data.userId));
+    }
+
+    // settings/main: parâmetros (gestor) · settings/catalog: itens, códigos, preços e contrato (gestor e comprador)
+    match /settings/{id} {
+      allow read: if isMember();
+      allow write: if isManager() || settingUp() || (isBuyer() && id == 'catalog');
+    }
+
+    // contador dos códigos CU-AAAA-NNNN
+    match /meta/{id} {
+      allow read, write: if isMember() || settingUp();
+    }
+
+    match /users/{id} {
+      allow read: if isManager()
+        || (isMember() && id == me())
+        || (isAdmin() && resource.data.ownerId == me());
+      allow create: if isManager() || settingUp()
+        || (isAdmin() && request.resource.data.role == 'requester' && request.resource.data.ownerId == me());
+      allow update: if isManager()
+        || (isAdmin() && resource.data.get('ownerId', null) == me() && resource.data.role == 'requester'
+            && request.resource.data.role == 'requester' && request.resource.data.ownerId == me())
+        || (isMember() && id == me()
+            && changed().hasOnly(['mustChangePassword', 'lastLoginAt', 'sizes', 'sizesUpdatedAt', 'footwearModel', 'workTeam', 'uniformLock', 'uniformKit'])
+            && (!('mustChangePassword' in changed()) || request.resource.data.mustChangePassword == false)
+            // a trava só pode ser colocada (por uma assinatura), nunca retirada pelo próprio colaborador
+            && (!('uniformLock' in changed()) || (request.resource.data.uniformLock != null
+                && existsAfter(/databases/$(db)/documents/confirmations/$(request.resource.data.uniformLock.campaignId + '_' + id))))
+            && (!('sizes' in changed()) || !uniformLockedNow(resource.data) || sameUniform()));
+      allow delete: if isManager()
+        || (isAdmin() && resource.data.get('ownerId', null) == me() && resource.data.role == 'requester');
+    }
+
+    match /requests/{id} {
+      allow read: if isManager() || isBuyer()
+        || (isMember() && resource.data.userId == me())
+        || (isAdmin() && resource.data.teamId == me());
+      allow create: if isManager()
+        || (isAdmin() && request.resource.data.teamId == me() && teamBefore(request.resource.data.userId))
+        || (isMember() && request.resource.data.userId == me() && request.resource.data.requestedBy == me()
+            && request.resource.data.status == 'pending_adm' && request.resource.data.protocol == null
+            && request.resource.data.sapOrder == null && request.resource.data.source == 'app'
+            && request.resource.data.get('teamId', null) == myOwner()
+            && (request.resource.data.kind != 'uniform' || !uniformLockedNow(get(userPath(me())).data)));
+      allow update: if isManager()
+        || (isAdmin() && resource.data.get('teamId', null) == me() && request.resource.data.teamId == me())
+        // comprador: só decide pedidos que estão com ele
+        || (isBuyer() && resource.data.status == 'buyer' && request.resource.data.status in ['approved', 'declined']
+            && changed().hasOnly(['status', 'history', 'updatedAt', 'buyerAt', 'buyerId', 'buyerName', 'buyerNote', 'buyerDecision',
+                                  'declinedBy', 'decisionNote', 'decidedAt', 'decidedByName']))
+        // colaborador: cancelar enquanto aguarda o ADM, pedir recurso de uma recusa, confirmar a retirada
+        || (isMember() && resource.data.userId == me() && request.resource.data.userId == me()
+            && changed().hasOnly(['status', 'history', 'updatedAt', 'appealCount', 'appealText', 'appealAt', 'deliveredAt', 'receivedAt'])
+            && ((resource.data.status == 'pending_adm' && request.resource.data.status == 'cancelled')
+                || (resource.data.status == 'declined' && request.resource.data.status == 'appeal'
+                    && resource.data.get('appealCount', 0) < 1 && request.resource.data.appealCount == resource.data.get('appealCount', 0) + 1)
+                || (resource.data.status == 'ready' && request.resource.data.status == 'delivered')));
+      allow delete: if isManager() || (isAdmin() && resource.data.get('teamId', null) == me());
+    }
+
+    // fotos do EPI e do botton/laudo (cada uma em um documento de até 1 MB)
+    match /photos/{id} {
+      allow get: if isManager() || isBuyer()
+        || (isMember() && resource.data.userId == me())
+        || (isAdmin() && resource.data.teamId == me());
+      allow create: if request.resource.data.data is string && request.resource.data.data.size() < 950000 && (
+        isManager()
+        || (isAdmin() && request.resource.data.teamId == me() && teamBefore(request.resource.data.userId))
+        || (isMember() && request.resource.data.userId == me() && request.resource.data.get('teamId', null) == myOwner()));
+      allow update: if false;
+      allow delete: if isManager() || (isAdmin() && resource.data.get('teamId', null) == me());
+    }
+
+    // histórico de mudanças de tamanho (avisos para a gestão)
+    match /sizeChanges/{id} {
+      allow read: if isManager()
+        || (isMember() && resource.data.userId == me())
+        || (isAdmin() && resource.data.teamId == me());
+      allow create: if isManager()
+        || (isAdmin() && request.resource.data.teamId == me())
+        || (isMember() && request.resource.data.userId == me() && request.resource.data.by == me());
+      allow delete: if isManager();
+    }
+
+    // campanhas de atualização de dados antes de cada remessa (o colaborador vê as abertas)
+    match /campaigns/{id} {
+      allow read: if isMember();
+      allow create: if isManager() || (isAdmin() && request.resource.data.teamId == me());
+      allow update: if isManager() || (isAdmin() && resource.data.teamId == me() && request.resource.data.teamId == me());
+    }
+
+    // confirmações assinadas (id = campanha_colaborador); a imagem da assinatura fica em photos (kind 'signature')
+    match /confirmations/{id} {
+      allow read: if isManager()
+        || (isMember() && resource.data.userId == me())
+        || (isAdmin() && resource.data.teamId == me());
+      allow create: if isManager()
+        || (isAdmin() && request.resource.data.teamId == me() && teamBefore(request.resource.data.userId))
+        || (isMember() && request.resource.data.userId == me() && request.resource.data.get('teamId', null) == myOwner()
+            && id == request.resource.data.campaignId + '_' + me() && campaignOpen(request.resource.data.campaignId));
+      allow update: if isManager() || (isAdmin() && resource.data.teamId == me() && request.resource.data.teamId == me());
+      allow delete: if isManager() || (isAdmin() && resource.data.teamId == me());
+    }
+
+    // remessas de uniforme (a contagem da próxima remessa é só da gestão)
+    match /shipments/{id} {
+      allow read, create: if isManager() || isAdmin();
+      allow delete: if isManager();
+    }
+
+    // avisos: cada um lê os seus; gestores e compradores dividem as caixas 'role:manager' e 'role:buyer'
+    match /notifications/{id} {
+      allow read: if isMember() && (resource.data.userId == me()
+        || (isManager() && resource.data.userId == 'role:manager')
+        || (isBuyer() && resource.data.userId == 'role:buyer'));
+      allow create: if isMember();
+      allow update: if isManager()
+        || (isMember() && changed().hasOnly(['read'])
+            && (resource.data.userId == me() || (isBuyer() && resource.data.userId == 'role:buyer')));
+      allow delete: if isManager();
+    }
+
+    match /audit/{id} {
+      allow read: if isManager();
+      allow create: if isMember() || settingUp();
+    }
+  }
+}

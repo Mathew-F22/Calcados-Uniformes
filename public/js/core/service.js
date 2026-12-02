@@ -1,0 +1,1235 @@
+// Regras de negócio do sistema de Calçados e Uniformes (compartilhadas entre o modo Firebase e a demonstração).
+// O repositório é injetado: { all(col), get(col,id), put(col,doc), del(col,id) } — síncrono.
+
+export const DAY = 86400000;
+
+// ---------- Catálogo ----------
+// Catálogo padrão (o gestor e o comprador editam em Catálogo; fica em settings/catalog)
+export const DEFAULT_CATALOG = {
+  items: [
+    { id: 'sapato_antiestatico', kind: 'footwear', label: 'Sapato composite antiestático', short: 'Sapato antiestático', type: 'sapato', size: 'shoe', code: '1000410021', price: 189.9, active: true },
+    { id: 'sapato_comum', kind: 'footwear', label: 'Sapato composite comum', short: 'Sapato comum', type: 'sapato', size: 'shoe', code: '1000410022', price: 159.9, active: true },
+    { id: 'bota_antiestatica', kind: 'footwear', label: 'Bota composite antiestática', short: 'Bota antiestática', type: 'bota', size: 'shoe', code: '1000410031', price: 219.9, active: true },
+    { id: 'bota_comum', kind: 'footwear', label: 'Bota composite comum', short: 'Bota comum', type: 'bota', size: 'shoe', code: '1000410032', price: 189.9, active: true },
+    { id: 'sapato_amarrar_especial', kind: 'footwear', label: 'Sapato composite de amarrar (especial)', short: 'Sapato de amarrar · especial', type: 'sapato', size: 'shoe', special: true, code: '1000410041', price: 249.9, active: true },
+    { id: 'bota_amarrar_especial', kind: 'footwear', label: 'Bota composite de amarrar (especial)', short: 'Bota de amarrar · especial', type: 'bota', size: 'shoe', special: true, code: '1000410042', price: 279.9, active: true },
+    { id: 'camiseta', kind: 'uniform', label: 'Camiseta azul · operador', short: 'Camiseta azul (operador)', size: 'shirt', color: '#1F4FA3', code: '1000520011', price: 32.5, kitQty: 3, active: true },
+    { id: 'camiseta_brigadista', kind: 'uniform', label: 'Camiseta vermelha · brigadista', short: 'Camiseta vermelha (brigadista)', size: 'shirt', color: '#C62828', code: '1000520012', price: 34.9, active: true },
+    { id: 'camiseta_coordenador', kind: 'uniform', label: 'Camiseta laranja · coordenador', short: 'Camiseta laranja (coordenador)', size: 'shirt', color: '#EF6C00', code: '1000520013', price: 34.9, active: true },
+    { id: 'calca', kind: 'uniform', label: 'Calça de brim', short: 'Calça', size: 'pants', color: '#37474F', code: '1000520021', price: 79.9, kitQty: 2, active: true },
+  ],
+  contract: { number: '', supplier: '', start: null, end: null, note: '' },
+};
+export const SIZE_KIND = { shoe: 'Calçado (nº)', shirt: 'Camiseta (PP a EG)', pants: 'Calça (36 a 60)', none: 'Tamanho único' };
+// listas vivas: o conteúdo muda quando o catálogo é carregado (os módulos que importam veem a mudança)
+export const ALL_ITEMS = [];
+export const FOOTWEAR = [];
+export const UNIFORMS = [];
+export const PIECES = { footwear: 'Calçado' };
+export function applyCatalog(cat) {
+  const items = (cat?.items?.length ? cat.items : DEFAULT_CATALOG.items).map((x) => ({ ...x }));
+  ALL_ITEMS.splice(0, ALL_ITEMS.length, ...items);
+  FOOTWEAR.splice(0, FOOTWEAR.length, ...items.filter((x) => x.kind === 'footwear' && x.active !== false));
+  UNIFORMS.splice(0, UNIFORMS.length, ...items.filter((x) => x.kind === 'uniform' && x.active !== false));
+  Object.keys(PIECES).forEach((k) => k !== 'footwear' && delete PIECES[k]);
+  items.filter((x) => x.kind === 'uniform').forEach((x) => (PIECES[x.id] = x.short || x.label));
+}
+applyCatalog(DEFAULT_CATALOG);
+export const itemById = (id) => ALL_ITEMS.find((f) => f.id === id) || null;
+export const footwearById = (id) => ALL_ITEMS.find((f) => f.id === id && f.kind === 'footwear') || null;
+// preço de uma linha de pedido: o preço gravado no pedido, ou o preço atual do catálogo
+export const itemPrice = (it) => (typeof it.unitPrice === 'number' ? it.unitPrice : itemById(it.piece === 'footwear' ? it.model : it.piece)?.price || 0);
+// peças de uniforme de cada colaborador na remessa: as da última confirmação, ou a quantidade padrão do catálogo
+export function defaultKit(u) {
+  const prev = u?.uniformKit || null;
+  const out = {};
+  UNIFORMS.forEach((it) => { const q = prev ? Number(prev[it.id] || 0) : Number(it.kitQty || 0); if (q > 0) out[it.id] = q; });
+  return out;
+}
+// Relatório da remessa: total por peça e tamanho, com código, pessoas, preço e valor (congelado quando a campanha fecha)
+export function shipmentReport(c, confirmations) {
+  if (c?.report) return c.report;
+  const confs = (confirmations || []).filter((x) => x.campaignId === c.id);
+  const map = new Map();
+  confs.forEach((x) => Object.entries(x.kit || {}).forEach(([id, q]) => {
+    q = Number(q) || 0; if (!q) return;
+    const it = itemById(id) || { id, label: id, short: id, size: 'none', price: 0, code: '' };
+    const size = it.size === 'none' ? 'Único' : (x.sizes?.[it.size] === SPECIAL ? `Especial${x.sizes?.[`${it.size}Note`] ? ` (${x.sizes[`${it.size}Note`]})` : ''}` : x.sizes?.[it.size] || 'Sem tamanho');
+    const row = map.get(id) || { itemId: id, label: it.label, short: it.short || it.label, code: it.code || '', unitPrice: it.price || 0, sizeKind: it.size, qty: 0, people: 0, sizes: {} };
+    row.qty += q; row.people += 1;
+    const sz = (row.sizes[size] ||= { size, qty: 0, people: 0 }); sz.qty += q; sz.people += 1;
+    map.set(id, row);
+  }));
+  const order = { shirt: SHIRT_SIZES, pants: PANTS_SIZES };
+  const items = [...map.values()].map((r) => ({ ...r, value: Math.round(r.qty * r.unitPrice * 100) / 100, sizes: Object.values(r.sizes).sort((a, b) => { const o = order[r.sizeKind] || []; const ia = o.indexOf(a.size), ib = o.indexOf(b.size); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.size.localeCompare(b.size); }) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  return { items, signed: confs.length, totalQty: items.reduce((a, x) => a + x.qty, 0), totalValue: Math.round(items.reduce((a, x) => a + x.value, 0) * 100) / 100, frozen: false };
+}
+export const itemKey = (it) => (it.piece === 'footwear' ? it.model : it.piece);
+export const SPECIAL = 'ESP';
+export const SHOE_SIZES = Array.from({ length: 16 }, (_, i) => String(33 + i)); // 33 a 48
+export const SHIRT_SIZES = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'EG'];
+export const PANTS_SIZES = Array.from({ length: 13 }, (_, i) => String(36 + i * 2)); // 36 a 60
+export const sizeLabel = (v, note) => (!v ? '—' : v === SPECIAL ? `Especial${note ? ` (${note})` : ''}` : v);
+
+export const DECLARATION_TEXT =
+  'Declaro, para fins de controle de Equipamentos de Proteção Individual, que possuo laudo médico com a indicação de uso de calçado de segurança especial e que esse documento já foi apresentado à Segurança do Trabalho (SESMT) desta unidade. ' +
+  'Estou ciente de que a Segurança do Trabalho pode pedir o laudo novamente a qualquer momento, de que esta declaração fica registrada com meu nome, matrícula, data e hora, e de que uma declaração falsa está sujeita às medidas previstas no Código de Conduta da empresa.';
+
+// Termos assinados na confirmação de dados para a remessa de uniformes (versão registrada em cada assinatura)
+export const TERMS_VERSION = 1;
+export const TERM_LOCK_TITLE = 'Termo de ciência · confirmação de tamanhos para a remessa de uniformes';
+export const TERM_LOCK_TEXT = [
+  'Declaro que conferi pessoalmente os tamanhos de camiseta, calça e calçado de segurança registrados neste cadastro e que eles correspondem às medidas que uso no trabalho. Estou ciente e de acordo com o seguinte:',
+  '1. Esta confirmação é a base do pedido de compra da remessa de uniformes indicada acima. As peças serão compradas, separadas e entregues exatamente nos tamanhos aqui confirmados.',
+  '2. Depois de confirmar, não poderei solicitar troca de tamanho, troca de peça nem novo uniforme referente a esta remessa, salvo defeito de fabricação constatado no ato da entrega ou alteração justificada e autorizada pela gestão de EPI.',
+  '3. Uma divergência causada por informação incorreta prestada por mim não gera direito a reposição antecipada. O próximo pedido segue o calendário normal de remessas.',
+  '4. As peças recebidas são de uso exclusivo no trabalho, e a guarda e a conservação ficam sob minha responsabilidade, conforme as normas internas da empresa e, no caso dos EPIs, a NR-6.',
+];
+export const TERM_DATA_TITLE = 'Declaração de veracidade e exatidão dos dados';
+export const TERM_DATA_TEXT = [
+  'Declaro, para todos os fins, que as informações apresentadas neste cadastro (nome, matrícula, linha, turno, time, modelo de calçado e tamanhos) são verdadeiras, completas e foram prestadas de forma clara e inequívoca, sem rasuras, abreviações ambíguas ou margem para outra interpretação.',
+  'Reconheço que esta declaração, assinada eletronicamente, fica registrada com a data, a hora, o nome de quem coletou os dados e a minha assinatura, que vale como documento assinado para fins de controle interno e que pode ser apresentada em auditorias de Segurança do Trabalho e de Compras.',
+];
+
+export const STATUS = {
+  pending_adm: 'Aguardando ADM', buyer: 'Com o comprador', approved: 'Aprovado · aguardando SAP', ordered: 'Pedido SAP emitido',
+  ready: 'Disponível p/ retirada', delivered: 'Retirado', declined: 'Recusado', appeal: 'Recurso em análise', cancelled: 'Cancelado',
+};
+export const OPEN_STATUSES = ['pending_adm', 'buyer', 'approved', 'ordered', 'ready', 'appeal'];
+export const ROLES = ['manager', 'admin', 'buyer', 'requester'];
+export const ROLE_LABEL = { manager: 'Gestor', admin: 'ADM', buyer: 'Comprador', requester: 'Colaborador' };
+export const SHIFTS = ['1º Turno', '2º Turno', '3º Turno', 'Administrativo'];
+export const MANAGERS_INBOX = 'role:manager';
+export const BUYERS_INBOX = 'role:buyer';
+export const DEFAULT_SETTINGS = {
+  footwearIntervalMonths: 6, maxPhotos: 4, maxQtyPerPiece: 3, slaAdmDays: 2, slaBuyerDays: 3, slaSapDays: 5,
+  plantName: 'Planta Curitiba', appealsAllowed: 1, uniformShipmentDays: 90,
+};
+
+export class AppError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+
+const enc = new TextEncoder();
+const b64 = (buf) => { let s = ''; new Uint8Array(buf).forEach((c) => (s += String.fromCharCode(c))); return btoa(s); };
+export function randomId(bytes = 12) {
+  const a = new Uint8Array(bytes); crypto.getRandomValues(a);
+  return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function hashPassword(password, salt = randomId(16), iterations = 120000) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations }, key, 256);
+  return `pbkdf2$${iterations}$${salt}$${b64(bits)}`;
+}
+async function verifyPassword(password, stored) {
+  if (!stored) return false;
+  const [, it, salt, hash] = stored.split('$');
+  return (await hashPassword(password, salt, Number(it))).split('$')[3] === hash;
+}
+export function tempPassword() {
+  const words = ['bota', 'sapato', 'linha', 'turno', 'posto', 'malha', 'gola', 'passo'];
+  const a = new Uint32Array(2); crypto.getRandomValues(a);
+  return `${words[a[0] % words.length]}${String(1000 + (a[1] % 9000))}`;
+}
+export function validatePassword(p) {
+  if (!p || p.length < 6) throw new AppError('A senha precisa ter pelo menos 6 caracteres.');
+  if (!/[A-Za-z]/.test(p) || !/\d/.test(p)) throw new AppError('Use letras e números na senha.');
+}
+const fmtD = (t) => new Date(t).toLocaleDateString('pt-BR');
+const isStaff = (u) => u && (u.role === 'manager' || u.role === 'admin');
+
+// ---------- Cálculos (usados também pelas telas) ----------
+export function addMonths(t, months) {
+  const d = new Date(t); const day = d.getDate();
+  d.setMonth(d.getMonth() + Math.floor(months));
+  if (d.getDate() < day) d.setDate(0); // 31/jan + 1 mês = 28/fev
+  const frac = months - Math.floor(months);
+  return d.getTime() + Math.round(frac * 30.44 * DAY);
+}
+// Última retirada de calçado, próxima troca e situação do colaborador
+export function footwearEligibility(userId, requests, settings, now = Date.now()) {
+  const mine = requests.filter((r) => r.userId === userId && r.kind === 'footwear');
+  const delivered = mine.filter((r) => r.status === 'delivered' && r.deliveredAt).sort((a, b) => b.deliveredAt - a.deliveredAt);
+  const open = mine.find((r) => OPEN_STATUSES.includes(r.status)) || null;
+  const last = delivered[0] || null;
+  const months = Number(settings.footwearIntervalMonths) || 6;
+  const nextAt = last ? addMonths(last.deliveredAt, months) : null;
+  const eligible = !nextAt || nextAt <= now;
+  const span = nextAt && last ? nextAt - last.deliveredAt : 1;
+  const progress = !last ? 1 : Math.max(0, Math.min(1, (now - last.deliveredAt) / span));
+  const daysLeft = eligible ? 0 : Math.ceil((nextAt - now) / DAY);
+  return { last, lastAt: last?.deliveredAt || null, nextAt, eligible, open, daysLeft, progress, months, count: delivered.length };
+}
+// Previsão de trocas de calçado pelos próximos meses (com base na data de elegibilidade de cada colaborador)
+export function footwearForecast(users, requests, settings, months = 6, now = Date.now()) {
+  const start = new Date(now); start.setDate(1); start.setHours(0, 0, 0, 0);
+  const buckets = Array.from({ length: months }, (_, i) => { const d = new Date(start); d.setMonth(d.getMonth() + i); return { start: d.getTime(), people: [], bySize: {}, byModel: {} }; });
+  const idx = (t) => { for (let i = buckets.length - 1; i >= 0; i--) if (t >= buckets[i].start) return i; return 0; };
+  // taxa de extraordinários (últimos 12 meses) por colaborador ativo e por mês
+  const yearAgo = now - 365 * DAY;
+  const extra = requests.filter((r) => r.kind === 'footwear' && r.extraordinary && r.createdAt >= yearAgo && r.source !== 'manual').length;
+  const active = users.filter((u) => u.role === 'requester' && u.active !== false);
+  const extraPerMonth = active.length ? extra / 12 : 0;
+  let overdue = 0;
+  for (const u of active) {
+    const e = footwearEligibility(u.id, requests, settings, now);
+    if (e.open) continue;
+    const at = e.nextAt || now;
+    if (at >= buckets[buckets.length - 1].start + 31 * DAY) continue;
+    if (at < now) overdue++;
+    const b = buckets[idx(Math.max(at, start.getTime()))];
+    const model = u.footwearModel || e.last?.items?.[0]?.model || 'nao_informado';
+    const size = u.sizes?.shoe || '?';
+    b.people.push({ id: u.id, name: u.name, at, size, model });
+    b.bySize[size] = (b.bySize[size] || 0) + 1;
+    b.byModel[model] = (b.byModel[model] || 0) + 1;
+  }
+  buckets.forEach((b) => { b.expected = b.people.length; b.extra = extraPerMonth; b.total = b.expected + extraPerMonth; });
+  return { buckets, overdue, extraPerMonth };
+}
+export function leadStats(requests, now = Date.now(), days = 180) {
+  const since = now - days * DAY;
+  const done = requests.filter((r) => r.source !== 'manual' && r.createdAt >= since);
+  const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  const span = (a, b) => (a && b && b >= a ? (b - a) / DAY : null);
+  const pick = (f) => done.map(f).filter((x) => x != null);
+  const decided = done.filter((r) => r.buyerAt);
+  return {
+    total: avg(pick((r) => (r.status === 'delivered' ? span(r.createdAt, r.deliveredAt) : null))),
+    adm: avg(pick((r) => span(r.createdAt, r.admAt))),
+    buyer: avg(pick((r) => span(r.admAt, r.buyerAt))),
+    sap: avg(pick((r) => (r.buyerDecision === 'approve' ? span(r.buyerAt, r.orderedAt) : null))),
+    approvalRate: decided.length ? decided.filter((r) => r.buyerDecision === 'approve').length / decided.length : null,
+    decided: decided.length,
+    extraordinaryShare: done.length ? done.filter((r) => r.extraordinary).length / done.length : null,
+    count: done.length,
+  };
+}
+// prazo (SLA) da etapa atual
+export function stageAge(r, settings, now = Date.now()) {
+  const since = r.status === 'pending_adm' ? r.createdAt : r.status === 'appeal' ? r.appealAt : r.status === 'buyer' ? (r.admAt || r.createdAt) : r.status === 'approved' ? r.buyerAt : null;
+  if (!since) return null;
+  const limit = r.status === 'buyer' ? settings.slaBuyerDays : r.status === 'approved' ? settings.slaSapDays : settings.slaAdmDays;
+  const days = (now - since) / DAY;
+  return { days, limit, late: days > limit };
+}
+// Remessas de uniforme: a próxima é contada a partir da última entrega registrada (visível só para a gestão)
+export function shipmentInfo(shipments, settings, now = Date.now()) {
+  const list = [...(shipments || [])].sort((a, b) => b.at - a.at);
+  const last = list[0] || null;
+  const days = Number(settings.uniformShipmentDays) || 90;
+  const nextAt = last ? last.at + days * DAY : null;
+  return { last, nextAt, days, daysLeft: nextAt ? Math.ceil((nextAt - now) / DAY) : null, list };
+}
+// Campanha de atualização de dados (remessa): aberta, no escopo do colaborador
+export const campaignFor = (u, campaigns) => (campaigns || []).filter((c) => c.status === 'open' && (c.teamId === 'all' || c.teamId === u.ownerId)).sort((a, b) => a.deadline - b.deadline)[0] || null;
+// tamanhos de uniforme travados depois da assinatura, até a campanha ser encerrada
+export const uniformLocked = (u, campaigns) => { const id = u?.uniformLock?.campaignId; return !!id && (campaigns || []).some((c) => c.id === id && c.status === 'open'); };
+// Dados que faltam no cadastro do colaborador (para o relatório de pendências)
+export function missingData(u) {
+  const out = [];
+  if (!u.sizes?.shoe) out.push('nº do calçado');
+  if (!u.sizes?.shirt) out.push('camiseta');
+  if (!u.sizes?.pants) out.push('calça');
+  if (!u.footwearModel) out.push('modelo de calçado');
+  if (!u.workTeam) out.push('time');
+  if (!u.sector) out.push('linha/setor');
+  if (!u.shift) out.push('turno');
+  return out;
+}
+const parseDate = (v) => {
+  v = String(v || '').trim();
+  let m = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
+  if (m) { const y = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]); m = [0, y, m[2], m[1]]; }
+  else m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) { const [y, mo, da] = [Number(m[1]), Number(m[2]), Number(m[3])]; const d = new Date(y, mo - 1, da, 12); return d.getMonth() === mo - 1 && d.getDate() === da && y > 1990 ? d.getTime() : NaN; }
+  return NaN;
+};
+export function guessModel(text) {
+  const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!t) return null;
+  const direct = FOOTWEAR.find((f) => f.id === t); if (direct) return direct.id;
+  const bota = t.includes('bota'), amarrar = t.includes('amarr') || t.includes('especial'), anti = t.includes('anti');
+  if (amarrar) return bota ? 'bota_amarrar_especial' : 'sapato_amarrar_especial';
+  if (bota) return anti ? 'bota_antiestatica' : 'bota_comum';
+  if (t.includes('sapato') || t.includes('calcado')) return anti ? 'sapato_antiestatico' : 'sapato_comum';
+  return null;
+}
+export const itemsLabel = (r) => (r.items || []).map((i) => (i.piece === 'footwear' ? `${footwearById(i.model)?.short || 'Calçado'} nº ${sizeLabel(i.size, i.sizeNote)}` : `${i.qty}× ${PIECES[i.piece] || i.label || 'Peça'}${i.size ? ` ${sizeLabel(i.size, i.sizeNote)}` : ''}`)).join(' · ');
+
+function publicUser(u) {
+  if (!u) return null;
+  const { passwordHash, failedAttempts, lockedUntil, authUid, authEmail, ...rest } = u;
+  return { ...rest, locked: !!(lockedUntil && lockedUntil > Date.now()) };
+}
+function cleanSizes(s = {}, prev = {}) {
+  const pick = (v, list) => (v === SPECIAL || list.includes(String(v)) ? String(v) : null);
+  const out = {
+    shoe: s.shoe === undefined ? prev.shoe ?? null : pick(s.shoe, SHOE_SIZES),
+    shoeNote: '', shirt: s.shirt === undefined ? prev.shirt ?? null : pick(s.shirt, SHIRT_SIZES),
+    shirtNote: '', pants: s.pants === undefined ? prev.pants ?? null : pick(s.pants, PANTS_SIZES), pantsNote: '',
+  };
+  for (const k of ['shoe', 'shirt', 'pants']) {
+    const note = String(s[`${k}Note`] ?? prev[`${k}Note`] ?? '').trim().slice(0, 80);
+    if (out[k] === SPECIAL) { if (note.length < 2) throw new AppError(`Descreva a medida especial (${{ shoe: 'calçado', shirt: 'camiseta', pants: 'calça' }[k]}).`); out[`${k}Note`] = note; }
+  }
+  return out;
+}
+const sizeDiff = (a = {}, b = {}) => {
+  const names = { shoe: 'Calçado', shirt: 'Camiseta', pants: 'Calça' };
+  return Object.keys(names).filter((k) => (a[k] || null) !== (b[k] || null) || (b[k] === SPECIAL && (a[`${k}Note`] || '') !== (b[`${k}Note`] || '')))
+    .map((k) => `${names[k]}: ${sizeLabel(a[k], a[`${k}Note`])} → ${sizeLabel(b[k], b[`${k}Note`])}`);
+};
+const MAX_PHOTO_CHARS = 900000; // ~650 KB de imagem; o documento do Firestore aceita até 1 MB
+
+export function createService(repo, { now = () => Date.now(), resolveUser = null, hashPasswords = true, checkPassword = null } = {}) {
+  const mkHash = hashPasswords ? hashPassword : async () => null;
+  const settings = () => ({ ...DEFAULT_SETTINGS, ...(repo.get('settings', 'main') || {}) });
+  const catalog = () => { const c = repo.get('settings', 'catalog'); const out = { items: c?.items?.length ? c.items : DEFAULT_CATALOG.items, contract: { ...DEFAULT_CATALOG.contract, ...(c?.contract || {}) } }; applyCatalog(out); return out; };
+  const requireCatalog = (u) => { if (!(u.role === 'manager' || u.role === 'buyer')) throw new AppError('Apenas o gestor e o comprador alteram o catálogo.', 403); };
+  const saveCatalog = (c) => { repo.put('settings', { id: 'catalog', items: c.items, contract: c.contract }); applyCatalog(c); };
+
+  function audit(actor, action, detail) {
+    repo.put('audit', { id: randomId(8), at: now(), actorId: actor?.id || null, actorName: actor?.name || 'Sistema', action, detail });
+  }
+  function notify(userId, text, requestId, extra = {}) {
+    if (!userId) return;
+    repo.put('notifications', { id: randomId(8), userId, text, requestId: requestId || null, at: now(), read: false, ...extra });
+  }
+  // avisos para a gestão: caixa dos gestores + ADM responsável pelo colaborador
+  function notifyStaff(actor, teamId, text, requestId, extra) {
+    if (actor?.role !== 'manager') notify(MANAGERS_INBOX, text, requestId, extra);
+    const owner = teamId ? repo.get('users', teamId) : null;
+    if (owner && owner.role === 'admin' && owner.id !== actor?.id) notify(owner.id, text, requestId, extra);
+  }
+  async function confirmPassword(user, password) {
+    const ok = checkPassword ? await checkPassword(user, password || '') : await verifyPassword(password || '', user.passwordHash);
+    if (!ok) throw new AppError('Senha incorreta. Digite a senha que você usa para entrar.', 400);
+  }
+  function nextCode() {
+    const year = new Date(now()).getFullYear();
+    const meta = repo.get('meta', 'counter') || { id: 'counter', year, n: 0 };
+    if (meta.year !== year) { meta.year = year; meta.n = 0; }
+    meta.n += 1; repo.put('meta', meta);
+    return `CU-${year}-${String(meta.n).padStart(4, '0')}`;
+  }
+  function auth(token) {
+    if (!token) throw new AppError('Sessão expirada. Entre novamente.', 401);
+    const s = repo.get('sessions', token);
+    if (!s || s.expires < now()) { if (s) repo.del('sessions', token); throw new AppError('Sessão expirada. Entre novamente.', 401); }
+    const u = repo.get('users', s.userId);
+    if (!u || u.active === false) throw new AppError('Acesso desativado. Procure o gestor.', 401);
+    return u;
+  }
+  const requireManager = (u) => { if (u.role !== 'manager') throw new AppError('Apenas o gestor pode fazer isso.', 403); };
+  const requireStaff = (u) => { if (!isStaff(u)) throw new AppError('Apenas gestores e ADMs podem fazer isso.', 403); };
+  const canManage = (actor, target) => !!target && (actor.role === 'manager' || (actor.role === 'admin' && target.id !== actor.id && target.ownerId === actor.id && target.role === 'requester'));
+  const requireManage = (actor, target) => {
+    requireStaff(actor);
+    if (!target) throw new AppError('Cadastro não encontrado.', 404);
+    if (!canManage(actor, target)) throw new AppError('Este colaborador não faz parte do seu time.', 403);
+  };
+  const canSeeRecord = (actor, x) => actor.role === 'manager' || actor.role === 'buyer' || x.userId === actor.id || (actor.role === 'admin' && x.teamId === actor.id);
+  const requireRecord = (actor, x) => { requireStaff(actor); if (!(actor.role === 'manager' || x.teamId === actor.id)) throw new AppError('Este pedido não é do seu time.', 403); };
+  function getReq(id) { const r = repo.get('requests', id); if (!r) throw new AppError('Pedido não encontrado.', 404); return r; }
+  function pushHistory(r, user, action, note, kind = '') {
+    (r.history ||= []).push({ at: now(), by: user?.id || null, byName: user?.name || 'Sistema', role: user?.role || '', action, note: note || '', kind });
+    r.updatedAt = now();
+  }
+  function savePhotos(list, r, kind) {
+    const ids = [];
+    for (const data of list || []) {
+      if (typeof data !== 'string' || !/^data:image\/(jpeg|png|webp|svg\+xml);/.test(data)) throw new AppError('Envie apenas imagens (foto da câmera ou da galeria).');
+      if (data.length > MAX_PHOTO_CHARS) throw new AppError('Uma das fotos ficou grande demais. Tire a foto de novo.');
+      const id = randomId(10);
+      repo.put('photos', { id, requestId: r.id, userId: r.userId, teamId: r.teamId, kind, data, at: now() });
+      ids.push(id);
+    }
+    return ids;
+  }
+
+  function pastPickup(user, { userId, kind, model, at, note, silent }) {
+    const target = repo.get('users', userId); requireManage(user, target);
+    const t = Number(at);
+    if (!(t > 0) || t > now() + 60000) throw new AppError('Informe a data da retirada (não pode estar no futuro).');
+    const sz = target.sizes || {};
+    let items;
+    if (kind === 'uniform') { const it = itemById(model) && itemById(model).kind === 'uniform' ? itemById(model) : (UNIFORMS.find((x) => x.size === 'shirt') || UNIFORMS[0] || { id: 'camiseta', label: 'Camiseta', size: 'shirt', price: 0 }); items = [{ piece: it.id, label: it.label, size: it.size === 'none' ? null : sz[it.size] || null, qty: 1, sapItem: null, unitPrice: it.price || 0, itemCode: it.code || '' }]; }
+    else { const m = footwearById(model) || footwearById(target.footwearModel) || FOOTWEAR[0]; items = [{ piece: 'footwear', model: m.id, label: m.label, size: sz.shoe || null, sizeNote: sz.shoeNote || '', qty: 1, sapItem: null, unitPrice: m.price || 0, itemCode: m.code || '' }]; }
+    const r = {
+      id: randomId(10), code: `HIST-${randomId(2).toUpperCase()}`, kind: kind === 'uniform' ? 'uniform' : 'footwear', userId: target.id, userName: target.name, matricula: target.matricula,
+      sector: target.sector || '', shift: target.shift || '', workTeam: target.workTeam || '', teamId: target.ownerId || null, teamName: target.ownerName || '', requestedBy: user.id, requestedByName: user.name,
+      items, extraordinary: false, justification: String(note || 'Retirada anterior ao sistema').slice(0, 300), photoIds: [], docPhotoIds: [],
+      status: 'delivered', deliveredAt: t, createdAt: t, updatedAt: now(), source: 'manual', history: [],
+    };
+    pushHistory(r, user, 'Retirada anterior registrada', `${fmtD(t)}${note ? ` · ${note}` : ''}`, 'delivered');
+    repo.put('requests', r);
+    if (!silent) audit(user, 'Retirada anterior registrada', `${target.name} · ${fmtD(t)}`);
+    return r;
+  }
+
+  const actions = {
+    async login({ matricula, password, device }) {
+      const m = String(matricula || '').trim();
+      const u = repo.all('users').find((x) => String(x.matricula) === m);
+      if (!u || u.active === false) throw new AppError('Matrícula ou senha incorretas.', 401);
+      if (u.lockedUntil && u.lockedUntil > now()) throw new AppError(`Muitas tentativas. Tente de novo em ${Math.ceil((u.lockedUntil - now()) / 60000)} min ou peça ao gestor para redefinir sua senha.`, 423);
+      if (!(await verifyPassword(password || '', u.passwordHash))) {
+        u.failedAttempts = (u.failedAttempts || 0) + 1;
+        if (u.failedAttempts >= 5) { u.lockedUntil = now() + 10 * 60000; u.failedAttempts = 0; audit(u, 'Conta bloqueada', '5 tentativas de senha incorretas'); }
+        repo.put('users', u);
+        throw new AppError('Matrícula ou senha incorretas.', 401);
+      }
+      u.failedAttempts = 0; u.lockedUntil = null; u.lastLoginAt = now();
+      repo.put('users', u);
+      const token = randomId(24);
+      repo.put('sessions', { id: token, userId: u.id, created: now(), expires: now() + 90 * DAY, device: String(device || '').slice(0, 120) });
+      return { token, user: publicUser(u) };
+    },
+    async logout(_, __, token) { if (token) repo.del('sessions', token); return { ok: true }; },
+
+    async changeOwnPassword(user, { current, next }) {
+      if (!user.mustChangePassword && !(await verifyPassword(current || '', user.passwordHash))) throw new AppError('Senha atual incorreta.');
+      validatePassword(next);
+      user.passwordHash = await mkHash(next); user.mustChangePassword = false;
+      repo.put('users', user);
+      audit(user, 'Senha alterada', 'Pelo próprio usuário');
+      return { user: publicUser(user) };
+    },
+
+    async bootstrap(user) {
+      const role = user.role;
+      const see = (x) => canSeeRecord(user, x);
+      const users = role === 'manager' ? repo.all('users') : role === 'admin' ? repo.all('users').filter((u) => u.id === user.id || u.ownerId === user.id) : [user];
+      const inbox = (n) => n.userId === user.id || (role === 'manager' && n.userId === MANAGERS_INBOX) || (role === 'buyer' && n.userId === BUYERS_INBOX);
+      return {
+        user: publicUser(user), settings: settings(), catalog: catalog(),
+        requests: repo.all('requests').filter(see).sort((a, b) => b.createdAt - a.createdAt),
+        users: users.map(publicUser),
+        sizeChanges: isStaff(user) ? repo.all('sizeChanges').filter((c) => role === 'manager' || c.teamId === user.id).sort((a, b) => b.at - a.at) : repo.all('sizeChanges').filter((c) => c.userId === user.id).sort((a, b) => b.at - a.at),
+        notifications: repo.all('notifications').filter(inbox).sort((a, b) => b.at - a.at).slice(0, 100),
+        shipments: isStaff(user) ? repo.all('shipments').sort((a, b) => b.at - a.at) : [],
+        campaigns: repo.all('campaigns').filter((c) => role === 'manager' || (role === 'admin' ? (c.teamId === 'all' || c.teamId === user.id) : role === 'requester' && c.status === 'open')).sort((a, b) => b.createdAt - a.createdAt),
+        confirmations: repo.all('confirmations').filter((c) => role === 'manager' || (role === 'admin' ? c.teamId === user.id : c.userId === user.id)).sort((a, b) => b.at - a.at),
+        audit: role === 'manager' ? repo.all('audit').sort((a, b) => b.at - a.at).slice(0, 300) : [],
+        serverTime: now(),
+      };
+    },
+
+    // Colaborador (ou gestão em nome dele) atualiza os tamanhos; a gestão recebe um aviso
+    async saveSizes(user, { userId, sizes, footwearModel, workTeam }) {
+      let target = user;
+      if (userId && userId !== user.id) { target = repo.get('users', userId); requireManage(user, target); }
+      const before = target.sizes || {};
+      const after = cleanSizes(sizes || {}, before);
+      const diff = sizeDiff(before, after);
+      if (target.id === user.id && user.role === 'requester' && uniformLocked(target, repo.all('campaigns'))
+        && ['shirt', 'shirtNote', 'pants', 'pantsNote'].some((k) => (before[k] || '') !== (after[k] || ''))) {
+        throw new AppError('Você já confirmou e assinou os tamanhos de uniforme para a remessa em andamento. Para mudar camiseta ou calça, fale com o seu ADM.', 409);
+      }
+      const modelChanged = footwearModel !== undefined && (footwearModel || null) !== (target.footwearModel || null);
+      if (footwearModel !== undefined && footwearModel && !footwearById(footwearModel)) throw new AppError('Modelo de calçado inválido.');
+      const team = workTeam === undefined ? (target.workTeam || '') : String(workTeam || '').trim().slice(0, 60);
+      const teamChanged = team !== (target.workTeam || '');
+      if (teamChanged) { target.workTeam = team; repo.put('users', target); audit(user, 'Time atualizado', `${target.name} · ${team || 'sem time'}`); }
+      if (!diff.length && !modelChanged) return { user: publicUser(target), changed: teamChanged };
+      target.sizes = after; target.sizesUpdatedAt = now();
+      if (modelChanged) target.footwearModel = footwearModel || null;
+      repo.put('users', target);
+      if (diff.length) {
+        repo.put('sizeChanges', { id: randomId(8), userId: target.id, userName: target.name, matricula: target.matricula, teamId: target.ownerId || null, by: user.id, byName: user.name, before, after, diff, at: now() });
+        const who = target.id === user.id ? target.name : `${user.name} (para ${target.name})`;
+        notifyStaff(user, target.ownerId, `${who} alterou tamanhos: ${diff.join(' · ')}`, null, { kind: 'size', userRef: target.id });
+        audit(user, 'Tamanhos alterados', `${target.name} · ${diff.join(' · ')}`);
+      }
+      return { user: publicUser(target), changed: true };
+    },
+
+    async createRequest(user, p) {
+      const s = settings();
+      let target = user;
+      const onBehalf = p.forUserId && p.forUserId !== user.id;
+      if (onBehalf) { target = repo.get('users', p.forUserId); requireManage(user, target); }
+      else if (user.role !== 'requester') throw new AppError('Use “Pedido em nome” no cadastro do colaborador.', 400);
+      const kind = p.kind === 'uniform' ? 'uniform' : 'footwear';
+      if (kind === 'uniform' && !onBehalf && uniformLocked(target, repo.all('campaigns'))) throw new AppError('Você assinou o termo de ciência da remessa em andamento: novos pedidos e trocas de uniforme ficam bloqueados até a remessa ser encerrada. Fale com o seu ADM se houver defeito.', 409);
+      const sz = target.sizes || {};
+      const justification = String(p.justification || '').trim();
+      if (justification.length < 15) throw new AppError('Explique com suas palavras o motivo da solicitação (mínimo 15 caracteres).');
+      const photos = Array.isArray(p.photos) ? p.photos : [];
+      if (!photos.length) throw new AppError('Anexe pelo menos uma foto do seu EPI atual.');
+      if (photos.length > s.maxPhotos) throw new AppError(`Envie no máximo ${s.maxPhotos} fotos.`);
+      let items, extraordinary, extraReason = '', special = null;
+      if (kind === 'footwear') {
+        const model = footwearById(p.model);
+        if (!model) throw new AppError('Escolha o modelo de calçado.');
+        if (!sz.shoe) throw new AppError('Cadastre o número do calçado no perfil antes de pedir.');
+        const el = footwearEligibility(target.id, repo.all('requests'), s, now());
+        if (el.open) throw new AppError(`Já existe o pedido de calçado ${el.open.code} em andamento (${STATUS[el.open.status].toLowerCase()}). Aguarde a conclusão.`, 409);
+        extraordinary = !el.eligible;
+        if (extraordinary) extraReason = `Troca antes do prazo: próxima troca normal em ${fmtD(el.nextAt)}`;
+        if (model.active === false) throw new AppError('Este modelo saiu do catálogo. Escolha outro.');
+        items = [{ piece: 'footwear', model: model.id, label: model.label, size: sz.shoe, sizeNote: sz.shoeNote || '', qty: 1, sapItem: null, unitPrice: model.price || 0, itemCode: model.code || '' }];
+        if (model.special) {
+          const sp = p.special || {};
+          if (sp.mode === 'photo') { if (!sp.photo) throw new AppError('Anexe a foto do botton de calçado especial ou do laudo médico.'); special = { mode: 'photo' }; }
+          else if (sp.mode === 'declaration') { if (sp.accepted !== true) throw new AppError('Para seguir sem o documento, marque a declaração.'); special = { mode: 'declaration', text: DECLARATION_TEXT, at: now() }; }
+          else throw new AppError('Calçado especial: anexe o botton ou laudo, ou marque a declaração.');
+        }
+      } else {
+        const max = s.maxQtyPerPiece;
+        items = [];
+        for (const it of UNIFORMS) {
+          const q = Math.round(Number(p.qty?.[it.id] || 0));
+          if (!q) continue;
+          if (q < 0 || q > max) throw new AppError(`Quantidade de ${it.label.toLowerCase()} deve ser de 1 a ${max}.`);
+          const key = it.size === 'none' ? null : it.size;
+          if (key && !sz[key]) throw new AppError(`Cadastre o tamanho de ${key === 'pants' ? 'calça' : key === 'shoe' ? 'calçado' : 'camiseta'} no perfil antes de pedir ${it.label.toLowerCase()}.`);
+          items.push({ piece: it.id, label: it.label, size: key ? sz[key] : null, sizeNote: key ? sz[`${key}Note`] || '' : '', qty: q, sapItem: null, unitPrice: it.price || 0, itemCode: it.code || '' });
+        }
+        if (!items.length) throw new AppError('Escolha a quantidade de pelo menos uma peça.');
+        extraordinary = true; extraReason = 'Uniforme: todo pedido é extraordinário';
+      }
+      const r = {
+        id: randomId(10), code: nextCode(), kind, userId: target.id, userName: target.name, matricula: target.matricula,
+        sector: target.sector || '', shift: target.shift || '', workTeam: target.workTeam || '', teamId: target.ownerId || null, teamName: target.ownerName || '',
+        requestedBy: user.id, requestedByName: user.name, items, extraordinary, extraReason, justification: justification.slice(0, 1200),
+        special, photoIds: [], docPhotoIds: [], status: 'pending_adm', protocol: null, sapOrder: null, appealCount: 0,
+        createdAt: now(), updatedAt: now(), source: 'app', history: [],
+      };
+      r.photoIds = savePhotos(photos, r, 'epi');
+      if (special?.mode === 'photo') r.docPhotoIds = savePhotos([p.special.photo], r, 'doc');
+      pushHistory(r, user, 'Solicitado', onBehalf ? `Registrado por ${user.name} em nome do colaborador` : (extraordinary ? 'Solicitação extraordinária' : 'Troca no prazo'), 'request');
+      repo.put('requests', r);
+      notifyStaff(user, r.teamId, `${target.name} pediu ${itemsLabel(r)}${extraordinary ? ' · EXTRAORDINÁRIO' : ''}`, r.id, { kind: extraordinary ? 'extra' : 'new' });
+      audit(user, 'Pedido criado', `${r.code} · ${target.name} · ${itemsLabel(r)}${extraordinary ? ' · extraordinário' : ''}`);
+      return { request: r };
+    },
+
+    async getPhotos(user, { ids }) {
+      const out = [];
+      for (const id of (ids || []).slice(0, 12)) {
+        const ph = repo.get('photos', id);
+        if (ph && canSeeRecord(user, ph)) out.push(ph);
+      }
+      return { photos: out };
+    },
+
+    async cancelRequest(user, { id, note }) {
+      const r = getReq(id);
+      if (r.userId === user.id) { if (r.status !== 'pending_adm') throw new AppError('Só dá para cancelar enquanto o pedido aguarda o ADM.'); }
+      else { requireRecord(user, r); if (!['pending_adm', 'buyer', 'approved', 'appeal'].includes(r.status)) throw new AppError('Este pedido não pode mais ser cancelado.'); }
+      r.status = 'cancelled'; pushHistory(r, user, 'Cancelado', note || '', 'cancel'); repo.put('requests', r);
+      if (r.userId !== user.id) notify(r.userId, `Pedido ${r.code} cancelado por ${user.name}.`, r.id, { kind: 'declined', reason: note || '' });
+      audit(user, 'Pedido cancelado', r.code);
+      return { request: r };
+    },
+
+    // ADM: registra a requisição (protocolo) e envia ao comprador, ou recusa com justificativa
+    async admReview(user, { id, decision, protocol, note }) {
+      const r = getReq(id);
+      requireRecord(user, r);
+      if (!['pending_adm', 'appeal'].includes(r.status)) throw new AppError('Este pedido não está na etapa do ADM.');
+      const fromAppeal = r.status === 'appeal';
+      note = String(note || '').trim();
+      if (decision === 'forward') {
+        const prot = String(protocol || r.protocol || '').trim();
+        if (!/^[A-Za-z0-9./-]{3,30}$/.test(prot)) throw new AppError('Informe o número de protocolo da requisição (3 a 30 letras ou números).');
+        r.protocol = prot; r.status = 'buyer'; r.admAt = now(); r.admBy = user.id; r.admByName = user.name; r.admNote = note.slice(0, 600);
+        pushHistory(r, user, fromAppeal ? 'Recurso aceito · reenviado ao comprador' : 'Requisição registrada', `Protocolo ${prot}${note ? ` · ${note}` : ''}`, 'adm');
+        notify(r.userId, `Pedido ${r.code}: requisição registrada com o protocolo ${prot}. Agora está com o comprador.`, r.id, { kind: 'forwarded', reason: note });
+        notify(BUYERS_INBOX, `${r.userName}: ${itemsLabel(r)} · protocolo ${prot}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}${fromAppeal ? ' · RECURSO' : ''}`, r.id, { kind: fromAppeal ? 'appeal' : 'new' });
+      } else if (decision === 'decline') {
+        if (note.length < 5) throw new AppError('Escreva o motivo da recusa.');
+        r.status = 'declined'; r.declinedBy = 'adm'; r.decisionNote = note.slice(0, 600); r.decidedAt = now(); r.decidedByName = user.name;
+        if (fromAppeal) r.appealClosed = true;
+        pushHistory(r, user, fromAppeal ? 'Recurso negado' : 'Recusado pelo ADM', note, 'decline');
+        notify(r.userId, `Pedido ${r.code} ${fromAppeal ? 'teve o recurso negado' : 'recusado pelo ADM'}.`, r.id, { kind: 'declined', reason: note, decidedBy: user.name });
+      } else throw new AppError('Decisão inválida.');
+      repo.put('requests', r);
+      audit(user, decision === 'forward' ? 'Requisição enviada ao comprador' : 'Pedido recusado (ADM)', `${r.code} · ${r.userName}${r.protocol ? ` · protocolo ${r.protocol}` : ''}`);
+      return { request: r };
+    },
+
+    // Comprador: aprova ou recusa (recusa sempre justificada)
+    async buyerDecide(user, { id, decision, note }) {
+      if (user.role !== 'buyer') throw new AppError('Apenas o comprador pode aprovar ou recusar nesta etapa.', 403);
+      const r = getReq(id);
+      if (r.status !== 'buyer') throw new AppError('Este pedido não está aguardando o comprador.');
+      note = String(note || '').trim();
+      Object.assign(r, { buyerAt: now(), buyerId: user.id, buyerName: user.name, buyerNote: note.slice(0, 600), buyerDecision: decision });
+      if (decision === 'approve') {
+        r.status = 'approved';
+        pushHistory(r, user, 'Aprovado pelo comprador', note, 'approve');
+        notify(r.userId, `Pedido ${r.code} aprovado pelo comprador. Aguarde o número do pedido SAP.`, r.id, { kind: 'approved', reason: note, decidedBy: user.name });
+        notifyStaff(user, r.teamId, `Comprador aprovou ${r.code} (${r.userName}). Informe o pedido SAP.`, r.id, { kind: 'approved' });
+      } else if (decision === 'decline') {
+        if (note.length < 10) throw new AppError('Justifique a recusa (mínimo 10 caracteres). O colaborador e o ADM vão ler.');
+        r.status = 'declined'; r.declinedBy = 'buyer'; r.decisionNote = note; r.decidedAt = now(); r.decidedByName = user.name;
+        pushHistory(r, user, 'Recusado pelo comprador', note, 'decline');
+        notify(r.userId, `Pedido ${r.code} recusado pelo comprador.`, r.id, { kind: 'declined', reason: note, decidedBy: user.name });
+        notifyStaff(user, r.teamId, `Comprador recusou ${r.code} (${r.userName}): ${note}`, r.id, { kind: 'declined' });
+      } else throw new AppError('Decisão inválida.');
+      repo.put('requests', r);
+      audit(user, decision === 'approve' ? 'Comprador aprovou' : 'Comprador recusou', `${r.code} · ${r.userName}${decision === 'decline' ? ` · ${note}` : ''}`);
+      return { request: r };
+    },
+
+    // Recurso: o colaborador (ou a gestão) pede nova análise de um pedido recusado
+    async appeal(user, { id, text }) {
+      const r = getReq(id);
+      if (r.userId !== user.id) requireRecord(user, r);
+      if (r.status !== 'declined') throw new AppError('Só pedidos recusados podem ter recurso.');
+      const s = settings();
+      if (r.appealClosed || (r.appealCount || 0) >= s.appealsAllowed) throw new AppError('O recurso deste pedido já foi usado.');
+      text = String(text || '').trim();
+      if (text.length < 15) throw new AppError('Explique por que o pedido deve ser reavaliado (mínimo 15 caracteres).');
+      r.status = 'appeal'; r.appealCount = (r.appealCount || 0) + 1; r.appealText = text.slice(0, 1000); r.appealAt = now();
+      pushHistory(r, user, 'Solicitação de recurso', text, 'appeal');
+      repo.put('requests', r);
+      notifyStaff(user, r.teamId, `${r.userName} pediu recurso do pedido ${r.code}.`, r.id, { kind: 'appeal', reason: text });
+      audit(user, 'Recurso solicitado', `${r.code} · ${r.userName}`);
+      return { request: r };
+    },
+
+    // Devolutiva SAP: número do pedido (10 caracteres) e código do item (10 dígitos)
+    async setSap(user, { id, sapOrder, sapItems }) {
+      const r = getReq(id);
+      requireRecord(user, r);
+      if (!['approved', 'ordered', 'ready'].includes(r.status)) throw new AppError('O pedido SAP só pode ser informado depois da aprovação do comprador.');
+      const order = String(sapOrder || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{10}$/.test(order)) throw new AppError('O número do pedido SAP deve ter exatamente 10 caracteres (letras ou números).');
+      const codes = (sapItems || []).map((x) => String(x || '').trim());
+      if (codes.length !== r.items.length || codes.some((c) => !/^\d{10}$/.test(c))) throw new AppError('O código do item deve ter exatamente 10 dígitos (um para cada item).');
+      const first = r.status === 'approved';
+      r.sapOrder = order; r.items = r.items.map((it, i) => ({ ...it, sapItem: codes[i] }));
+      if (first) { r.status = 'ordered'; r.orderedAt = now(); r.orderedByName = user.name; }
+      pushHistory(r, user, first ? 'Pedido SAP emitido' : 'Números SAP corrigidos', `Pedido ${order} · item ${codes.join(', ')}`, 'sap');
+      repo.put('requests', r);
+      notify(r.userId, `Pedido ${r.code}: pedido SAP ${order} · código do item ${codes.join(', ')}.`, r.id, { kind: 'sap' });
+      audit(user, 'Pedido SAP informado', `${r.code} · ${order} · ${codes.join(', ')}`);
+      return { request: r };
+    },
+
+    async markReady(user, { id, note }) {
+      const r = getReq(id); requireRecord(user, r);
+      if (r.status !== 'ordered') throw new AppError('Informe o pedido SAP antes de liberar a retirada.');
+      r.status = 'ready'; r.readyAt = now();
+      pushHistory(r, user, 'Disponível para retirada', note || '', 'ready'); repo.put('requests', r);
+      notify(r.userId, `Seu ${r.kind === 'footwear' ? 'calçado' : 'uniforme'} (${r.code}) está disponível para retirada.${note ? ` ${note}` : ''}`, r.id, { kind: 'ready' });
+      audit(user, 'Liberado para retirada', r.code);
+      return { request: r };
+    },
+
+    async markDelivered(user, { id, at }) {
+      const r = getReq(id);
+      const own = r.userId === user.id;
+      if (!own) requireRecord(user, r);
+      if (own && r.status !== 'ready') throw new AppError('Confirme a retirada quando o pedido estiver disponível.');
+      if (!own && !['ordered', 'ready'].includes(r.status)) throw new AppError('O pedido ainda não foi emitido no SAP.');
+      const t = !own && at ? Number(at) : now();
+      if (!(t > 0) || t > now() + 60000) throw new AppError('A data da retirada não pode estar no futuro.');
+      r.status = 'delivered'; r.deliveredAt = t; r.receivedAt = now();
+      pushHistory(r, user, own ? 'Retirada confirmada pelo colaborador' : 'Retirada registrada', fmtD(t), 'delivered');
+      repo.put('requests', r);
+      if (!own) notify(r.userId, `Retirada do pedido ${r.code} registrada em ${fmtD(t)}.${r.kind === 'footwear' ? ` Próxima troca normal a partir de ${fmtD(addMonths(t, settings().footwearIntervalMonths))}.` : ''}`, r.id, { kind: 'delivered' });
+      audit(user, 'Retirada registrada', `${r.code} · ${r.userName} · ${fmtD(t)}`);
+      return { request: r };
+    },
+
+    // Retirada feita antes do sistema (carga inicial): define a data da última troca de calçado
+    async recordPastPickup(user, p) { return { request: pastPickup(user, p) }; },
+
+    // Importa retiradas anteriores de uma planilha (matrícula; tipo; modelo; data; observação)
+    async importPickups(user, { rows }) {
+      requireStaff(user);
+      if (!Array.isArray(rows) || !rows.length) throw new AppError('Nenhuma linha para importar.');
+      if (rows.length > 400) throw new AppError('Importe no máximo 400 linhas por vez.');
+      const byMat = new Map(repo.all('users').map((u) => [String(u.matricula), u]));
+      const errors = []; let created = 0;
+      rows.forEach((r, i) => {
+        const line = r.line || i + 1;
+        try {
+          const u = byMat.get(String(r.matricula || '').trim());
+          if (!u) throw new AppError(`matrícula ${r.matricula || '(vazia)'} não cadastrada`);
+          if (!canManage(user, u)) throw new AppError(`${u.name} não é do seu time`);
+          const at = typeof r.at === 'number' ? r.at : parseDate(r.date);
+          if (!(at > 0)) throw new AppError(`data inválida “${r.date || ''}”`);
+          const kind = /uni|camis|cal[cç]a\b/i.test(String(r.kind || '')) ? 'uniform' : 'footwear';
+          pastPickup(user, { userId: u.id, kind, model: guessModel(r.model) || u.footwearModel, at, note: r.note || 'Importado de planilha', silent: true });
+          created++;
+        } catch (e) { errors.push({ line, message: e.message }); }
+      });
+      if (created) audit(user, 'Retiradas importadas', `${created} registro(s)${errors.length ? ` · ${errors.length} linha(s) com erro` : ''}`);
+      return { created, errors };
+    },
+
+    // Remessa de uniformes: data em que a remessa chegou e foi entregue a todos de uma vez
+    async registerShipment(user, { at, note, requestIds }) {
+      requireStaff(user);
+      const t = Number(at);
+      if (!(t > 0) || t > now() + 60000) throw new AppError('Informe a data da entrega da remessa (não pode estar no futuro).');
+      let delivered = 0;
+      for (const id of requestIds || []) {
+        const r = repo.get('requests', id);
+        if (!r || r.kind !== 'uniform' || !['ordered', 'ready'].includes(r.status)) continue;
+        if (!(user.role === 'manager' || r.teamId === user.id)) continue;
+        r.status = 'delivered'; r.deliveredAt = t; r.receivedAt = now(); r.shipmentAt = t;
+        pushHistory(r, user, 'Entregue na remessa de uniformes', fmtD(t), 'delivered');
+        repo.put('requests', r);
+        notify(r.userId, `Seu uniforme (${r.code}) foi entregue na remessa de ${fmtD(t)}.`, r.id, { kind: 'delivered' });
+        delivered++;
+      }
+      const sh = { id: randomId(8), at: t, note: String(note || '').slice(0, 200), by: user.id, byName: user.name, delivered, createdAt: now() };
+      repo.put('shipments', sh);
+      audit(user, 'Remessa de uniformes registrada', `${fmtD(t)} · ${delivered} pedido(s) entregues`);
+      return { shipment: sh, delivered };
+    },
+    async deleteShipment(user, { id }) {
+      requireManager(user);
+      const sh = repo.get('shipments', id); if (!sh) throw new AppError('Remessa não encontrada.', 404);
+      repo.del('shipments', id); audit(user, 'Remessa removida', fmtD(sh.at));
+      return { ok: true };
+    },
+
+    // ---------- Catálogo de itens e contrato (gestor e comprador) ----------
+    async saveCatalogItem(user, p) {
+      requireCatalog(user);
+      const c = catalog(); const items = c.items.map((x) => ({ ...x }));
+      const kind = p.kind === 'uniform' ? 'uniform' : 'footwear';
+      const label = String(p.label || '').trim().slice(0, 80);
+      if (label.length < 3) throw new AppError('Escreva a descrição do item.');
+      const code = String(p.code || '').trim().slice(0, 20);
+      if (code && !/^[A-Za-z0-9.-]{3,20}$/.test(code)) throw new AppError('O código do item deve ter de 3 a 20 letras ou números.');
+      const price = p.price === '' || p.price == null ? 0 : Number(String(p.price).replace(',', '.'));
+      if (!(price >= 0 && price < 100000)) throw new AppError('Preço inválido.');
+      const size = kind === 'footwear' ? 'shoe' : (['shirt', 'pants', 'none'].includes(p.size) ? p.size : 'shirt');
+      if (items.some((x) => x.id !== p.id && x.active !== false && x.label.toLowerCase() === label.toLowerCase())) throw new AppError('Já existe um item ativo com esta descrição.');
+      if (code && items.some((x) => x.id !== p.id && x.active !== false && x.code === code)) throw new AppError('Já existe um item ativo com este código.');
+      let it = p.id ? items.find((x) => x.id === p.id) : null;
+      if (p.id && !it) throw new AppError('Item não encontrado.', 404);
+      const created = !it;
+      if (!it) { it = { id: `${kind === 'footwear' ? 'cal' : 'uni'}_${randomId(4)}`, kind, createdAt: now() }; items.push(it); }
+      else if (it.kind !== kind) throw new AppError('Não é possível mudar um item de calçado para uniforme. Crie um item novo.');
+      const before = { ...it };
+      Object.assign(it, {
+        label, short: String(p.short || '').trim().slice(0, 40) || label, code, price: Math.round(price * 100) / 100, size, active: p.active !== false, updatedAt: now(), updatedByName: user.name,
+        ...(kind === 'footwear' ? { type: p.type === 'bota' ? 'bota' : 'sapato', special: !!p.special } : { color: /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : (it.color || '#5B6472'), kitQty: Math.max(0, Math.min(10, Math.round(Number(p.kitQty ?? it.kitQty ?? 0)) || 0)) }),
+      });
+      saveCatalog({ items, contract: c.contract });
+      const priceNote = !created && before.price !== it.price ? ` · preço ${before.price ?? 0} → ${it.price}` : '';
+      audit(user, created ? 'Item do catálogo criado' : 'Item do catálogo alterado', `${it.label}${it.code ? ` · código ${it.code}` : ''} · R$ ${it.price.toFixed(2)}${priceNote}${it.active ? '' : ' · inativo'}`);
+      return { item: it, catalog: catalog() };
+    },
+    async deleteCatalogItem(user, { id }) {
+      requireCatalog(user);
+      const c = catalog(); const it = c.items.find((x) => x.id === id);
+      if (!it) throw new AppError('Item não encontrado.', 404);
+      const used = repo.all('requests').some((r) => (r.items || []).some((i) => itemKey(i) === id)) || repo.all('users').some((u) => u.footwearModel === id);
+      if (it.active !== false && c.items.filter((x) => x.kind === it.kind && x.active !== false && x.id !== id).length === 0) throw new AppError(`Mantenha pelo menos um ${it.kind === 'footwear' ? 'calçado' : 'uniforme'} ativo.`);
+      let items;
+      if (used) items = c.items.map((x) => (x.id === id ? { ...x, active: false, updatedAt: now(), updatedByName: user.name } : x));
+      else items = c.items.filter((x) => x.id !== id);
+      saveCatalog({ items, contract: c.contract });
+      audit(user, used ? 'Item do catálogo arquivado' : 'Item do catálogo excluído', `${it.label}${used ? ' · já usado em pedidos, fica no histórico' : ''}`);
+      return { archived: used };
+    },
+    async saveContract(user, p) {
+      requireCatalog(user);
+      const c = catalog();
+      const num = String(p.number || '').trim().slice(0, 40);
+      if (!num) throw new AppError('Informe o número do contrato.');
+      const start = p.start ? Number(p.start) : null, end = p.end ? Number(p.end) : null;
+      if (start && end && end < start) throw new AppError('O fim da vigência é antes do início.');
+      const contract = { number: num, supplier: String(p.supplier || '').trim().slice(0, 80), start, end, note: String(p.note || '').trim().slice(0, 300), updatedAt: now(), updatedByName: user.name };
+      saveCatalog({ items: c.items, contract });
+      audit(user, 'Contrato vigente atualizado', `${num}${contract.supplier ? ` · ${contract.supplier}` : ''}${end ? ` · até ${fmtD(end)}` : ''}`);
+      return { contract };
+    },
+
+    // ---------- Campanha de atualização de dados (antes de cada remessa) ----------
+    async openCampaign(user, { title, deadline, note, teamId }) {
+      requireStaff(user);
+      const d = Number(deadline);
+      if (!(d > now())) throw new AppError('Escolha uma data limite no futuro.');
+      const scope = user.role === 'admin' ? user.id : (teamId && teamId !== 'all' ? teamId : 'all');
+      if (scope !== 'all') { const o = repo.get('users', scope); if (!o || !isStaff(o)) throw new AppError('Time inválido.'); }
+      const name = String(title || '').trim().slice(0, 80) || `Remessa de uniformes · ${new Date(now()).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`;
+      const yr = new Date(now()).getFullYear();
+      const code = `REM-${yr}-${String(repo.all('campaigns').filter((x) => new Date(x.createdAt).getFullYear() === yr).length + 1).padStart(2, '0')}`;
+      const c = { id: randomId(8), code, title: name, note: String(note || '').trim().slice(0, 300), deadline: d, teamId: scope, teamName: scope === 'all' ? 'Todos os times' : repo.get('users', scope).name, status: 'open', createdAt: now(), by: user.id, byName: user.name, termsVersion: TERMS_VERSION };
+      repo.put('campaigns', c);
+      const people = repo.all('users').filter((u) => u.role === 'requester' && u.active !== false && (scope === 'all' || u.ownerId === scope) && (user.role === 'manager' || u.ownerId === user.id));
+      people.forEach((u) => notify(u.id, `Nova remessa de uniformes: confira seus tamanhos e assine a confirmação até ${fmtD(d)}.`, null, { kind: 'campaign', campaignId: c.id, reason: c.note || null }));
+      audit(user, 'Campanha de atualização aberta', `${name} · até ${fmtD(d)} · ${people.length} colaborador(es) avisados`);
+      return { campaign: c, notified: people.length };
+    },
+    async remindCampaign(user, { id }) {
+      requireStaff(user);
+      const c = repo.get('campaigns', id); if (!c) throw new AppError('Campanha não encontrada.', 404);
+      if (c.status !== 'open') throw new AppError('A campanha já foi encerrada.');
+      const done = new Set(repo.all('confirmations').filter((x) => x.campaignId === id).map((x) => x.userId));
+      const people = repo.all('users').filter((u) => u.role === 'requester' && u.active !== false && (c.teamId === 'all' || u.ownerId === c.teamId) && (user.role === 'manager' || u.ownerId === user.id) && !done.has(u.id));
+      people.forEach((u) => notify(u.id, `Lembrete: confirme seus tamanhos e assine para a remessa até ${fmtD(c.deadline)}.`, null, { kind: 'campaign', campaignId: c.id }));
+      audit(user, 'Lembrete de campanha enviado', `${c.title} · ${people.length} pendente(s)`);
+      return { notified: people.length };
+    },
+    // nº do pedido SAP da remessa (aparece no relatório e nas etiquetas de uniforme)
+    async setCampaignOrder(user, { id, sapOrder }) {
+      requireStaff(user);
+      const c = repo.get('campaigns', id); if (!c) throw new AppError('Campanha não encontrada.', 404);
+      if (user.role === 'admin' && c.teamId !== user.id) throw new AppError('Só o gestor altera uma campanha de todos os times.', 403);
+      const order = String(sapOrder || '').trim().toUpperCase();
+      if (order && !/^[A-Z0-9]{10}$/.test(order)) throw new AppError('O número do pedido SAP deve ter exatamente 10 caracteres (letras ou números).');
+      c.sapOrder = order || null; if (c.report) c.report = { ...c.report, sapOrder: c.sapOrder };
+      repo.put('campaigns', c);
+      audit(user, 'Pedido SAP da remessa', `${c.code || c.title} · ${order || 'removido'}`);
+      return { campaign: c };
+    },
+    async closeCampaign(user, { id }) {
+      requireStaff(user);
+      const c = repo.get('campaigns', id); if (!c) throw new AppError('Campanha não encontrada.', 404);
+      if (user.role === 'admin' && c.teamId !== user.id) throw new AppError('Só o gestor pode encerrar uma campanha de todos os times.', 403);
+      c.status = 'closed'; c.closedAt = now(); c.closedBy = user.id; c.closedByName = user.name;
+      // o relatório da remessa fecha junto com a lista de assinaturas: quantidades e preços ficam congelados
+      c.report = { ...shipmentReport({ ...c, report: null }, repo.all('confirmations')), frozen: true, closedAt: c.closedAt, closedByName: user.name };
+      repo.put('campaigns', c);
+      audit(user, 'Campanha e relatório da remessa encerrados', `${c.title} · ${repo.all('confirmations').filter((x) => x.campaignId === id).length} assinatura(s)`);
+      return { campaign: c };
+    },
+    // Confirmação dos dados com as duas declarações e a assinatura (pelo próprio colaborador ou no modo recenseador)
+    async confirmData(user, p) {
+      let target = user;
+      const byStaff = p.userId && p.userId !== user.id;
+      if (byStaff) { target = repo.get('users', p.userId); requireManage(user, target); }
+      else if (user.role !== 'requester') throw new AppError('Use o modo recenseador para registrar os dados de um colaborador.');
+      const c = p.campaignId ? repo.get('campaigns', p.campaignId) : null;
+      if (p.campaignId && (!c || c.status !== 'open')) throw new AppError('Esta campanha já foi encerrada.');
+      if (c && !(c.teamId === 'all' || c.teamId === target.ownerId)) throw new AppError('Esta campanha não é do time deste colaborador.');
+      const cid = c ? `${c.id}_${target.id}` : null;
+      if (c && !byStaff && repo.get('confirmations', cid)) throw new AppError('Você já confirmou os dados desta remessa. Para corrigir, fale com o seu ADM.', 409);
+      // dados cadastrais (linha e turno só a gestão altera)
+      if (byStaff) {
+        if (p.sector !== undefined) target.sector = String(p.sector || '').trim().slice(0, 60);
+        if (p.shift !== undefined) target.shift = String(p.shift || '').trim().slice(0, 20);
+      }
+      const before = target.sizes || {};
+      const after = cleanSizes(p.sizes || {}, before);
+      const diff = sizeDiff(before, after);
+      if (p.footwearModel !== undefined) { if (p.footwearModel && !footwearById(p.footwearModel)) throw new AppError('Modelo de calçado inválido.'); target.footwearModel = p.footwearModel || null; }
+      if (p.workTeam !== undefined) target.workTeam = String(p.workTeam || '').trim().slice(0, 60);
+      if (c) {
+        const miss = [!after.shoe && 'nº do calçado', !after.shirt && 'camiseta', !after.pants && 'calça', !target.footwearModel && 'modelo de calçado', !target.workTeam && 'time'].filter(Boolean);
+        if (miss.length) throw new AppError(`Preencha antes de assinar: ${miss.join(', ')}.`);
+        if (!p.acceptLock || !p.acceptData) throw new AppError('Leia e aceite as duas declarações antes de assinar.');
+        var kit = {};
+        for (const it of UNIFORMS) { const q = Math.round(Number(p.kit?.[it.id] || 0)); if (q < 0 || q > 10) throw new AppError(`Quantidade de ${it.label.toLowerCase()} deve ser de 0 a 10.`); if (q) kit[it.id] = q; }
+        if (!Object.keys(kit).length) throw new AppError('Informe as peças de uniforme que você usa nesta remessa.');
+        const sig = String(p.signature || '');
+        if (!/^data:image\/(png|jpeg|svg\+xml)[;,]/.test(sig) || sig.length < 200) throw new AppError('Falta a assinatura do colaborador.');
+        if (sig.length > 200000) throw new AppError('A assinatura ficou grande demais. Limpe e assine de novo.');
+      }
+      if (diff.length) {
+        target.sizes = after; target.sizesUpdatedAt = now();
+        repo.put('sizeChanges', { id: randomId(8), userId: target.id, userName: target.name, matricula: target.matricula, teamId: target.ownerId || null, by: user.id, byName: user.name, before, after, diff, at: now() });
+        const who = byStaff ? `${user.name} (recenseamento de ${target.name})` : target.name;
+        notifyStaff(user, target.ownerId, `${who} alterou tamanhos: ${diff.join(' · ')}`, null, { kind: 'size', userRef: target.id });
+      }
+      let conf = null;
+      if (c) {
+        const prev = repo.get('confirmations', cid);
+        if (prev?.signatureId) repo.del('photos', prev.signatureId);
+        const sigId = randomId(10);
+        repo.put('photos', { id: sigId, requestId: cid, userId: target.id, teamId: target.ownerId || null, kind: 'signature', data: p.signature, at: now() });
+        conf = {
+          id: cid, campaignId: c.id, campaignTitle: c.title, userId: target.id, userName: target.name, matricula: target.matricula, teamId: target.ownerId || null, teamName: target.ownerName || '',
+          sector: target.sector || '', shift: target.shift || '', workTeam: target.workTeam || '', sizes: after, footwearModel: target.footwearModel,
+          kit, signatureId: sigId, termsVersion: TERMS_VERSION, acceptLock: true, acceptData: true, at: now(),
+          collectedBy: user.id, collectedByName: user.name, mode: byStaff ? 'census' : 'self',
+        };
+        repo.put('confirmations', conf);
+        target.uniformLock = { campaignId: c.id, at: now() }; target.uniformKit = kit;
+        if (byStaff) notify(target.id, `${user.name} registrou e você assinou a confirmação dos seus tamanhos para “${c.title}”.`, null, { kind: 'campaign', campaignId: c.id });
+      }
+      repo.put('users', target);
+      audit(user, c ? 'Dados confirmados e assinados' : 'Dados atualizados (recenseamento)', `${target.name}${c ? ` · ${c.title}` : ''}${byStaff ? ` · coletado por ${user.name}` : ''}${diff.length ? ` · ${diff.join(' · ')}` : ''}`);
+      return { user: publicUser(target), confirmation: conf, changed: diff.length > 0 };
+    },
+    // a gestão desfaz uma assinatura (para o colaborador corrigir e assinar de novo)
+    async undoConfirmation(user, { id }) {
+      requireStaff(user);
+      const x = repo.get('confirmations', id); if (!x) throw new AppError('Assinatura não encontrada.', 404);
+      if (!(user.role === 'manager' || x.teamId === user.id)) throw new AppError('Este colaborador não é do seu time.', 403);
+      if (x.signatureId) repo.del('photos', x.signatureId);
+      repo.del('confirmations', id);
+      const u = repo.get('users', x.userId);
+      if (u && u.uniformLock?.campaignId === x.campaignId) { u.uniformLock = null; repo.put('users', u); }
+      if (u) notify(u.id, `Sua confirmação para “${x.campaignTitle}” foi reaberta pela gestão. Confira os tamanhos e assine de novo.`, null, { kind: 'campaign', campaignId: x.campaignId });
+      audit(user, 'Assinatura desfeita', `${x.userName} · ${x.campaignTitle}`);
+      return { ok: true };
+    },
+
+    async saveUser(user, p) {
+      requireStaff(user);
+      const name = String(p.name || '').trim();
+      const matricula = String(p.matricula || '').trim();
+      if (name.length < 3) throw new AppError('Informe o nome completo.');
+      if (!/^[A-Za-z0-9._-]{3,20}$/.test(matricula)) throw new AppError('Matrícula deve ter de 3 a 20 letras ou números.');
+      let u = p.id ? repo.get('users', p.id) : null;
+      if (p.id && !u) throw new AppError('Cadastro não encontrado.', 404);
+      if (u && u.id !== user.id) requireManage(user, u);
+      let role = ROLES.includes(p.role) ? p.role : 'requester';
+      if (user.role === 'admin') role = u && u.id === user.id ? 'admin' : 'requester';
+      if (repo.all('users').some((x) => x.matricula === matricula && x.id !== p.id)) throw new AppError('Já existe um cadastro com esta matrícula.');
+      if (u && u.id === user.id && role !== user.role) throw new AppError('Você não pode mudar o seu próprio nível de acesso.');
+      let owner;
+      if (user.role === 'admin') owner = u && u.id === user.id ? repo.get('users', u.ownerId) : user;
+      else if (role === 'requester') {
+        const wanted = p.ownerId === undefined ? (u ? u.ownerId : null) : p.ownerId;
+        owner = wanted ? repo.get('users', wanted) : null;
+        if (wanted && (!owner || !isStaff(owner))) throw new AppError('Responsável inválido.');
+        if (!owner) owner = user;
+      } else owner = u ? (repo.get('users', u.ownerId) || user) : user;
+      const ownerId = owner ? owner.id : null;
+      let temp = null, created = false;
+      if (!u) {
+        created = true;
+        const given = String(p.password || '');
+        if (given) validatePassword(given); else temp = tempPassword();
+        u = { id: randomId(10), createdAt: now(), createdBy: user.id, mustChangePassword: given ? p.requireChange !== false : true, passwordHash: await mkHash(given || temp), sizes: {} };
+      } else if (p.password) {
+        validatePassword(p.password);
+        u.passwordHash = await mkHash(p.password); u.mustChangePassword = p.requireChange !== false; u.lockedUntil = null; u.failedAttempts = 0;
+      }
+      const ownerChanged = !created && (u.ownerId || null) !== ownerId;
+      Object.assign(u, {
+        name, matricula, role, sector: String(p.sector || '').slice(0, 60), workTeam: String(p.workTeam ?? u.workTeam ?? '').trim().slice(0, 60), shift: String(p.shift || '').slice(0, 20), active: p.active !== false,
+        ownerId, ownerRole: owner ? owner.role : null, ownerName: owner ? owner.name : null,
+      });
+      repo.put('users', u);
+      if (ownerChanged && role === 'requester') {
+        ['requests', 'photos', 'sizeChanges'].forEach((c) => repo.all(c).filter((x) => x.userId === u.id).forEach((x) => { x.teamId = ownerId; if (c === 'requests') x.teamName = owner?.name || ''; repo.put(c, x); }));
+      }
+      if (!created && role === 'admin') repo.all('users').filter((x) => x.ownerId === u.id && x.ownerName !== name).forEach((x) => { x.ownerName = name; repo.put('users', x); });
+      if (p.sizes && role === 'requester') {
+        const before = u.sizes || {}; const after = cleanSizes(p.sizes, before); const diff = sizeDiff(before, after);
+        if (diff.length) {
+          u.sizes = after; u.sizesUpdatedAt = now(); repo.put('users', u);
+          if (!created) {
+            repo.put('sizeChanges', { id: randomId(8), userId: u.id, userName: u.name, matricula: u.matricula, teamId: ownerId, by: user.id, byName: user.name, before, after, diff, at: now() });
+            notifyStaff(user, ownerId, `${user.name} alterou tamanhos de ${u.name}: ${diff.join(' · ')}`, null, { kind: 'size', userRef: u.id });
+          }
+        }
+      }
+      if (p.footwearModel !== undefined && role === 'requester') { u.footwearModel = footwearById(p.footwearModel) ? p.footwearModel : null; repo.put('users', u); }
+      audit(user, created ? 'Cadastro criado' : 'Cadastro atualizado', `${name} · ${ROLE_LABEL[role]} · matrícula ${matricula}${owner && role === 'requester' ? ` · time de ${owner.name}` : ''}${p.password ? ' · senha definida' : ''}`);
+      return { user: publicUser(u), tempPassword: temp, ownerChanged };
+    },
+
+    async resetPassword(user, { id }) {
+      const u = repo.get('users', id); requireManage(user, u);
+      const temp = tempPassword();
+      u.passwordHash = await mkHash(temp); u.mustChangePassword = true; u.lockedUntil = null; u.failedAttempts = 0;
+      repo.put('users', u);
+      repo.all('sessions').filter((s) => s.userId === u.id).forEach((s) => repo.del('sessions', s.id));
+      audit(user, 'Senha redefinida', `${u.name} · senha provisória gerada`);
+      return { tempPassword: temp };
+    },
+    async setPassword(user, { id, password, requireChange }) {
+      const u = repo.get('users', id); requireManage(user, u);
+      validatePassword(password);
+      u.passwordHash = await mkHash(password); u.mustChangePassword = !!requireChange; u.lockedUntil = null; u.failedAttempts = 0;
+      repo.put('users', u);
+      repo.all('sessions').filter((s) => s.userId === u.id).forEach((s) => repo.del('sessions', s.id));
+      audit(user, 'Senha alterada pela gestão', u.name);
+      return { ok: true };
+    },
+    async deleteUser(user, { id, password }) {
+      if (id === user.id) throw new AppError('Você não pode excluir o próprio cadastro.');
+      const u = repo.get('users', id); requireManage(user, u);
+      await confirmPassword(user, password);
+      repo.del('users', id);
+      repo.all('sessions').filter((s) => s.userId === id).forEach((s) => repo.del('sessions', s.id));
+      repo.all('requests').filter((r) => r.userId === id && ['pending_adm', 'appeal'].includes(r.status)).forEach((r) => {
+        r.status = 'cancelled'; pushHistory(r, user, 'Cancelado', 'Cadastro do colaborador excluído', 'cancel'); repo.put('requests', r);
+      });
+      const moved = repo.all('users').filter((x) => x.ownerId === id);
+      moved.forEach((x) => {
+        Object.assign(x, { ownerId: user.id, ownerRole: user.role, ownerName: user.name }); repo.put('users', x);
+        ['requests', 'photos', 'sizeChanges'].forEach((c) => repo.all(c).filter((r) => r.userId === x.id).forEach((r) => { r.teamId = user.id; if (c === 'requests') r.teamName = user.name; repo.put(c, r); }));
+      });
+      audit(user, 'Cadastro excluído', `${u.name} · ${ROLE_LABEL[u.role] || u.role} · matrícula ${u.matricula}${moved.length ? ` · ${moved.length} colaborador(es) passaram para ${user.name}` : ''}`);
+      return { ok: true, moved: moved.length, deleted: u };
+    },
+
+    async deleteRecord(user, { id, password }) {
+      const x = getReq(id); requireRecord(user, x);
+      await confirmPassword(user, password);
+      [...(x.photoIds || []), ...(x.docPhotoIds || [])].forEach((pid) => repo.del('photos', pid));
+      repo.del('requests', id);
+      audit(user, 'Pedido excluído', `${x.code} · ${x.userName} · ${STATUS[x.status] || x.status}`);
+      return { ok: true };
+    },
+
+    // Libera espaço: apaga as fotos de pedidos encerrados há mais de N meses (o pedido continua no histórico)
+    async purgePhotos(user, { months, password }) {
+      requireManager(user);
+      await confirmPassword(user, password);
+      const m = Math.max(3, Math.round(Number(months) || 12));
+      const limit = addMonths(now(), -m);
+      let n = 0, reqs = 0;
+      repo.all('requests').filter((r) => ['delivered', 'declined', 'cancelled'].includes(r.status) && (r.updatedAt || r.createdAt) < limit && ((r.photoIds || []).length || (r.docPhotoIds || []).length)).forEach((r) => {
+        [...(r.photoIds || []), ...(r.docPhotoIds || [])].forEach((pid) => { repo.del('photos', pid); n++; });
+        r.photosPurgedAt = now(); r.photoIds = []; r.docPhotoIds = []; repo.put('requests', r); reqs++;
+      });
+      audit(user, 'Fotos antigas apagadas', `${n} fotos de ${reqs} pedidos encerrados há mais de ${m} meses`);
+      return { photos: n, requests: reqs };
+    },
+
+    async saveSettings(user, p) {
+      requireManager(user);
+      const cur = settings();
+      const num = (k, min, max) => { if (p[k] === undefined || p[k] === '') return cur[k]; const v = Number(p[k]); if (!(v >= min && v <= max)) throw new AppError(`Valor fora do limite (${min} a ${max}).`); return v; };
+      const next = {
+        id: 'main',
+        footwearIntervalMonths: num('footwearIntervalMonths', 1, 36), maxPhotos: num('maxPhotos', 1, 6), maxQtyPerPiece: num('maxQtyPerPiece', 1, 10),
+        slaAdmDays: num('slaAdmDays', 1, 30), slaBuyerDays: num('slaBuyerDays', 1, 30), slaSapDays: num('slaSapDays', 1, 60), appealsAllowed: num('appealsAllowed', 0, 3), uniformShipmentDays: num('uniformShipmentDays', 1, 365),
+        plantName: String(p.plantName ?? cur.plantName).slice(0, 60),
+      };
+      repo.put('settings', next);
+      audit(user, 'Parâmetros atualizados', `Troca de calçado a cada ${next.footwearIntervalMonths} meses · até ${next.maxPhotos} fotos · ${next.maxQtyPerPiece} peças por item`);
+      return { settings: settings() };
+    },
+
+    async readNotifications(user) {
+      repo.all('notifications').filter((n) => (n.userId === user.id || (user.role === 'manager' && n.userId === MANAGERS_INBOX) || (user.role === 'buyer' && n.userId === BUYERS_INBOX)) && !n.read)
+        .forEach((n) => { n.read = true; repo.put('notifications', n); });
+      return { ok: true };
+    },
+
+    async exportBackup(user) {
+      requireManager(user);
+      const data = {};
+      ['users', 'requests', 'sizeChanges', 'shipments', 'campaigns', 'confirmations', 'settings', 'audit', 'meta'].forEach((c) => (data[c] = repo.all(c).map((x) => { const { passwordHash, ...rest } = x; return rest; })));
+      audit(user, 'Backup exportado', 'Sem fotos');
+      return { backup: { version: 1, exportedAt: now(), data } };
+    },
+  };
+
+  return {
+    settings,
+    async call(token, action, payload = {}) {
+      const fn = actions[action];
+      if (!fn) throw new AppError('Ação desconhecida.', 404);
+      catalog(); // o catálogo pode ter mudado em outro aparelho
+      if (action === 'login') return fn(payload);
+      if (action === 'logout') return fn(null, payload, token);
+      let user;
+      if (resolveUser) {
+        user = resolveUser();
+        if (!user) throw new AppError('Sessão expirada. Entre novamente.', 401);
+        if (user.active === false) throw new AppError('Acesso desativado. Procure o gestor.', 401);
+      } else user = auth(token);
+      if (user.mustChangePassword && !['changeOwnPassword', 'bootstrap'].includes(action)) throw new AppError('Troque sua senha provisória para continuar.', 403);
+      return fn(user, payload);
+    },
+  };
+}
+
+// ---------- Demonstração ----------
+function mulberry32(a) {
+  return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// imagem ilustrativa (SVG) no lugar de uma foto real
+export function demoPhoto(kind = 'shoe', seed = 1) {
+  const tones = [['#5B6472', '#3A414C'], ['#6B5A4A', '#43382E'], ['#4B5563', '#2B3038']][seed % 3];
+  const shapes = {
+    shoe: `<path d="M70 250 C70 200 90 170 120 165 L190 160 C220 158 230 130 250 125 L300 120 C320 160 380 190 470 205 C520 213 540 240 540 262 L540 285 L70 285 Z" fill="${tones[0]}"/><path d="M70 285 L540 285 L540 300 L70 300 Z" fill="#1d2025"/><path d="M200 170 L300 135 M215 185 L310 150 M230 200 L320 166" stroke="#c9ccd2" stroke-width="6" stroke-linecap="round"/><path d="M380 205 C420 225 470 232 520 240" stroke="#9aa0a8" stroke-width="5" stroke-dasharray="10 8" fill="none"/><path d="M455 200 l20 30 l-12 6 z" fill="#2a2e35"/>`,
+    shirt: `<path d="M210 80 L260 60 C280 85 330 85 350 60 L400 80 L470 140 L430 185 L400 160 L400 330 L210 330 L210 160 L180 185 L140 140 Z" fill="${tones[0]}"/><path d="M262 62 C285 95 325 95 348 62" stroke="#c9ccd2" stroke-width="5" fill="none"/><circle cx="350" cy="140" r="16" fill="#1F4FA3"/><path d="M250 250 l30 20 l-10 25" stroke="#2a2e35" stroke-width="5" fill="none"/>`,
+    pants: `<path d="M230 60 L380 60 L400 330 L330 330 L305 150 L280 330 L210 330 Z" fill="${tones[0]}"/><path d="M230 60 L380 60 L382 80 L228 80 Z" fill="${tones[1]}"/><path d="M240 250 l25 10 M350 270 l20 -6" stroke="#c9ccd2" stroke-width="5"/>`,
+    doc: `<rect x="200" y="60" width="210" height="270" rx="10" fill="#f4f5f7"/><path d="M230 110 H380 M230 140 H380 M230 170 H350 M230 200 H380 M230 230 H320" stroke="#9aa0a8" stroke-width="8" stroke-linecap="round"/><circle cx="360" cy="285" r="26" fill="none" stroke="#1F4FA3" stroke-width="6"/>`,
+  };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8dde3"/><stop offset="1" stop-color="#aeb6bf"/></linearGradient></defs><rect width="600" height="400" fill="url(#g)"/><rect y="300" width="600" height="100" fill="#8e979f" opacity=".5"/>${shapes[kind] || shapes.shoe}<text x="20" y="384" font-family="Arial" font-size="18" fill="#3a414c">Foto ilustrativa · demonstração</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+// assinatura ilustrativa (rabisco em SVG) para a demonstração
+export function demoSignature(name = '', seed = 1) {
+  const r = mulberry32(seed * 7919 + name.length);
+  let x = 20, d = `M${x} ${60 + r() * 20}`;
+  const parts = Math.max(5, Math.min(11, name.replace(/\s/g, '').length));
+  for (let i = 0; i < parts; i++) { const nx = x + 26 + r() * 18; d += ` C${x + 8} ${10 + r() * 30} ${nx - 10} ${90 + r() * 30} ${nx} ${45 + r() * 40}`; x = nx; }
+  d += ` M30 ${100 + r() * 8} Q${x / 2} ${88 + r() * 10} ${x + 10} ${96 + r() * 8}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(x + 30)} 130"><path d="${d}" fill="none" stroke="#0b1f4a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export async function seedDemo(repo, nowTs = Date.now()) {
+  if (repo.all('users').length) return false;
+  const rnd = mulberry32(2026);
+  const s = { ...DEFAULT_SETTINGS };
+  repo.put('settings', { id: 'main', ...s });
+  const pw = await hashPassword('epi123');
+  const mk = async (u, pass) => { const x = { id: randomId(10), active: true, createdAt: nowTs - 300 * DAY, mustChangePassword: false, passwordHash: pass, lastLoginAt: nowTs - Math.floor(rnd() * 6) * DAY, sizes: {}, ...u }; repo.put('users', x); return x; };
+  const gestor = await mk({ name: 'Camila Rocha', matricula: '1001', role: 'manager', sector: 'Qualidade', shift: 'Administrativo' }, await hashPassword('gestor123'));
+  const pwAdm = await hashPassword('adm123');
+  const adm1 = await mk({ name: 'Marcos Tavares', matricula: '3001', role: 'admin', sector: 'Produção', shift: '1º Turno', ownerId: gestor.id, ownerRole: 'manager', ownerName: gestor.name }, pwAdm);
+  const adm2 = await mk({ name: 'Simone Prado', matricula: '3002', role: 'admin', sector: 'Produção', shift: '2º Turno', ownerId: gestor.id, ownerRole: 'manager', ownerName: gestor.name }, pwAdm);
+  const buyer = await mk({ name: 'Renata Lopes', matricula: '4001', role: 'buyer', sector: 'Suprimentos', shift: 'Administrativo', ownerId: gestor.id, ownerRole: 'manager', ownerName: gestor.name }, await hashPassword('compra123'));
+  const people = [
+    ['Ana Beatriz Souza', 'Refrigeradores · L1', 0, '36', 'P', '38', 'sapato_antiestatico'], ['Bruno Henrique Lima', 'Refrigeradores · L1', 0, '42', 'G', '44', 'bota_comum'],
+    ['Carlos Eduardo Pinto', 'Refrigeradores · L2', 0, '41', 'GG', '46', 'sapato_comum'], ['Daniela Ferreira', 'Lavadoras · L3', 0, '37', 'M', '40', 'sapato_antiestatico'],
+    ['Eduardo Martins', 'Lavadoras · L3', 1, '43', 'XG', '48', 'bota_antiestatica'], ['Fernanda Alves', 'Fogões · L4', 1, '35', 'P', '36', 'sapato_comum'],
+    ['Gabriel Oliveira', 'Fogões · L4', 1, '44', 'G', '44', 'bota_amarrar_especial'], ['Helena Costa', 'Inspeção Final', 1, '38', 'M', '40', 'sapato_antiestatico'],
+    ['Igor Nascimento', 'Logística', 2, '40', 'G', '42', 'bota_comum'], ['Juliana Ribeiro', 'Logística', 2, '36', 'P', '38', 'sapato_comum'],
+    ['Lucas Cardoso', 'Lavadoras · L3', 0, '39', 'M', '42', 'sapato_antiestatico'], ['Mariana Teixeira', 'Inspeção Final', 1, '37', SPECIAL, '40', 'sapato_comum'],
+    ['Otávio Barbosa', 'Fogões · L4', 2, '45', 'XGG', '54', 'bota_comum'], ['Priscila Andrade', 'Refrigeradores · L2', 0, '38', 'M', '40', 'sapato_amarrar_especial'],
+  ];
+  const owners = [adm1, adm2, gestor];
+  const shifts = ['1º Turno', '2º Turno', '3º Turno'];
+  const users = [];
+  for (const [i, [name, sector, team, shoe, shirt, pants, model]] of people.entries()) {
+    const o = owners[team];
+    users.push(await mk({
+      name, matricula: String(2001 + i), role: 'requester', sector, shift: shifts[team], ownerId: o.id, ownerRole: o.role, ownerName: o.name, createdBy: o.id,
+      sizes: { shoe, shoeNote: '', shirt, shirtNote: shirt === SPECIAL ? 'Modelagem feminina, busto 104 cm' : '', pants, pantsNote: '' }, sizesUpdatedAt: nowTs - 200 * DAY, footwearModel: model, workTeam: i === 9 || i === 12 ? '' : ['Montagem A', 'Montagem B', 'Pintura', 'Expedição'][i % 4],
+    }, pw));
+  }
+  const first = await mk({ name: 'Paulo Vieira', matricula: '2015', role: 'requester', sector: 'Logística', shift: '1º Turno', ownerId: adm1.id, ownerRole: 'admin', ownerName: adm1.name, mustChangePassword: true, createdAt: nowTs - 2 * DAY, lastLoginAt: null }, await hashPassword('troca4821'));
+
+  const year = new Date(nowTs).getFullYear();
+  let counter = 0;
+  const H = (at, by, action, note, kind) => ({ at, by: by.id, byName: by.name, role: by.role, action, note: note || '', kind });
+  const photoFor = (r, kind, k) => { const id = randomId(10); repo.put('photos', { id, requestId: r.id, userId: r.userId, teamId: r.teamId, kind: k || 'epi', data: demoPhoto(kind, counter + id.charCodeAt(0)), at: r.createdAt }); return id; };
+  const justs = {
+    footwear: ['O solado do meu sapato descolou na ponta e entra óleo da linha quando chove.', 'A biqueira está aparecendo pelo couro rasgado do lado direito.', 'Meu calçado ficou com o solado liso e escorreguei duas vezes perto do posto de pintura.', 'Rasgou a costura do cano da bota e está machucando o tornozelo.'],
+    uniform: ['A calça rasgou no joelho durante a troca de molde e ficou sem condições de uso.', 'As camisetas desbotaram e estão com furos por causa dos respingos de produto químico.', 'Mudei de setor e preciso de mais uma calça para o revezamento da semana.'],
+  };
+  const mkReq = ({ u, kind, status, ageDays, extraordinary, qty, model, special, buyerDecline, admDecline, appeal, noPhotos, just, declineNote }) => {
+    counter++;
+    const created = nowTs - ageDays * DAY - Math.floor(rnd() * 8) * 3600000;
+    const o = owners.find((x) => x.id === u.ownerId) || gestor;
+    const sz = u.sizes;
+    const items = kind === 'footwear'
+      ? [{ piece: 'footwear', model: model || u.footwearModel, label: footwearById(model || u.footwearModel).label, size: sz.shoe, sizeNote: '', qty: 1, sapItem: null, unitPrice: footwearById(model || u.footwearModel).price, itemCode: footwearById(model || u.footwearModel).code }]
+      : Object.entries(qty || { calca: 1 }).map(([piece, q]) => { const it = itemById(piece); return { piece, label: it.label, size: it.size === 'pants' ? sz.pants : sz.shirt, sizeNote: it.size === 'pants' ? '' : sz.shirtNote || '', qty: q, sapItem: null, unitPrice: it.price, itemCode: it.code }; });
+    const r = {
+      id: randomId(10), code: `CU-${year}-${String(counter).padStart(4, '0')}`, kind, userId: u.id, userName: u.name, matricula: u.matricula, sector: u.sector, shift: u.shift,
+      teamId: u.ownerId, teamName: u.ownerName, requestedBy: u.id, requestedByName: u.name, items, extraordinary: kind === 'uniform' || !!extraordinary,
+      extraReason: kind === 'uniform' ? 'Uniforme: todo pedido é extraordinário' : extraordinary ? 'Troca antes do prazo' : '',
+      justification: justs[kind][Math.floor(rnd() * justs[kind].length)], special: null, photoIds: [], docPhotoIds: [], status: 'pending_adm',
+      protocol: null, sapOrder: null, appealCount: 0, createdAt: created, updatedAt: created, source: 'app', history: [],
+    };
+    const ph = kind === 'footwear' ? 'shoe' : (itemById(items[0].piece)?.size === 'pants' ? 'pants' : 'shirt');
+    if (!noPhotos) r.photoIds = [photoFor(r, ph), ...(rnd() < 0.5 ? [photoFor(r, ph)] : [])];
+    if (just) r.justification = just;
+    if (special === 'photo') { r.special = { mode: 'photo' }; r.docPhotoIds = [photoFor(r, 'doc', 'doc')]; }
+    if (special === 'declaration') r.special = { mode: 'declaration', text: DECLARATION_TEXT, at: created };
+    r.history.push(H(created, u, 'Solicitado', r.extraordinary ? 'Solicitação extraordinária' : 'Troca no prazo', 'request'));
+    const order = ['pending_adm', 'buyer', 'approved', 'ordered', 'ready', 'delivered'];
+    const reach = admDecline ? 0 : buyerDecline ? 1 : order.indexOf(status === 'declined' || status === 'appeal' ? 'buyer' : status);
+    let t = created;
+    const step = () => (t = Math.min(t + (0.3 + rnd() * 1.6) * DAY, nowTs - 3600000));
+    if (admDecline) {
+      step(); r.status = 'declined'; r.declinedBy = 'adm'; r.decisionNote = declineNote || 'O número informado no perfil é diferente do último calçado retirado. Confirme o tamanho no perfil e peça de novo.'; r.decidedAt = t; r.decidedByName = o.name;
+      r.history.push(H(t, o, 'Recusado pelo ADM', r.decisionNote, 'decline'));
+    }
+    if (reach >= 1) { step(); r.protocol = `RC${String(48000 + counter * 7)}`; r.admAt = t; r.admBy = o.id; r.admByName = o.name; r.status = 'buyer'; r.history.push(H(t, o, 'Requisição registrada', `Protocolo ${r.protocol}`, 'adm')); }
+    if (buyerDecline) {
+      step(); Object.assign(r, { status: 'declined', declinedBy: 'buyer', buyerAt: t, buyerId: buyer.id, buyerName: buyer.name, buyerDecision: 'decline', decisionNote: declineNote || 'As fotos mostram desgaste normal para o tempo de uso. O calçado ainda protege; aguarde a troca no prazo.', decidedAt: t, decidedByName: buyer.name });
+      r.buyerNote = r.decisionNote; r.history.push(H(t, buyer, 'Recusado pelo comprador', r.decisionNote, 'decline'));
+      if (appeal) { t += 0.5 * DAY; r.status = 'appeal'; r.appealCount = 1; r.appealText = 'A foto não mostra bem, mas a sola está soltando na parte de trás e o ADM viu pessoalmente no posto.'; r.appealAt = t; r.history.push(H(t, u, 'Solicitação de recurso', r.appealText, 'appeal')); }
+    }
+    if (reach >= 2) { step(); Object.assign(r, { status: 'approved', buyerAt: t, buyerId: buyer.id, buyerName: buyer.name, buyerDecision: 'approve', buyerNote: '' }); r.history.push(H(t, buyer, 'Aprovado pelo comprador', '', 'approve')); }
+    if (reach >= 3) {
+      step(); r.status = 'ordered'; r.orderedAt = t; r.orderedByName = gestor.name; r.sapOrder = `45${String(10000000 + Math.floor(rnd() * 89999999)).slice(0, 8)}`;
+      r.items = r.items.map((it) => ({ ...it, sapItem: `1000${String(100000 + Math.floor(rnd() * 899999))}` }));
+      r.history.push(H(t, gestor, 'Pedido SAP emitido', `Pedido ${r.sapOrder} · item ${r.items.map((i) => i.sapItem).join(', ')}`, 'sap'));
+    }
+    if (reach >= 4) { step(); r.status = 'ready'; r.readyAt = t; r.history.push(H(t, o, 'Disponível para retirada', '', 'ready')); }
+    if (reach >= 5) { step(); r.status = 'delivered'; r.deliveredAt = Math.min(t, nowTs - 3600000); r.receivedAt = r.deliveredAt; r.history.push(H(r.deliveredAt, o, 'Retirada registrada', '', 'delivered')); }
+    r.updatedAt = Math.min(t, nowTs);
+    repo.put('requests', r);
+    return r;
+  };
+  // histórico: última troca de calçado de cada um (espalhada nos últimos ~8 meses)
+  const lastPick = [40, 150, 192, 95, 200, 30, 120, 170, 60, 182, 15, 110, 210, 75];
+  users.forEach((u, i) => {
+    if (i === 6 || i === 13) { mkReq({ u, kind: 'footwear', status: 'delivered', ageDays: lastPick[i] + 9, special: 'declaration' }); return; }
+    mkReq({ u, kind: 'footwear', status: 'delivered', ageDays: lastPick[i] + 9 });
+    if (i % 4 === 0) mkReq({ u, kind: 'uniform', status: 'delivered', ageDays: 70 + i * 3, qty: { camiseta: 2 } });
+  });
+  // histórico de um ano para as análises do comprador (sem fotos, para a demonstração caber no navegador)
+  const histJust = {
+    footwear: ['Solado descolou na ponta e entra óleo.', 'Sola lisa, escorreguei perto da pintura.', 'Costura do cano rasgou e machuca o tornozelo.', 'Biqueira aparecendo pelo couro rasgado.', 'Desgaste do solado depois de muitos meses de uso.', 'Calçado apertado, mudei o número e machuca no fim do turno.', 'Perdi um pé do sapato na mudança de armário.', 'Respingo de produto químico abriu furo na lateral.'],
+    uniform: ['Camiseta furada por respingos de produto químico.', 'Calça rasgou no joelho na troca de molde.', 'Camisetas desbotadas e com furos.', 'Mudei de setor e preciso de camiseta da nova função.', 'Entrei na brigada de incêndio e preciso da camiseta vermelha.', 'Calça ficou larga, mudei o tamanho.', 'Uniforme gasto pelo uso diário.'],
+  };
+  const declines = ['As fotos não mostram o defeito com nitidez. Envie fotos mais próximas.', 'Desgaste normal para o tempo de uso, ainda em condição de uso. Aguarde a troca no prazo.', 'Tamanho do pedido diferente do cadastro. Atualize o perfil.', 'Pedido duplicado: já recebeu este item há pouco tempo.', 'Justificativa sem detalhes suficientes sobre o problema.'];
+  const uniPick = () => { const r0 = rnd(); return r0 < 0.4 ? { camiseta: 1 + Math.floor(rnd() * 2) } : r0 < 0.6 ? { calca: 1 + Math.floor(rnd() * 2) } : r0 < 0.75 ? { camiseta_brigadista: 1 } : r0 < 0.85 ? { camiseta_coordenador: 1 } : { camiseta: 1, calca: 1 }; };
+  for (let k = 0; k < 46; k++) {
+    const i = Math.floor(rnd() * users.length); const u = users[i];
+    const isFoot = rnd() < 0.45;
+    const age = isFoot ? lastPick[i] + 25 + Math.floor(rnd() * 160) : 20 + Math.floor(rnd() * 340);
+    const declined = rnd() < 0.18;
+    mkReq({ u, kind: isFoot ? 'footwear' : 'uniform', status: declined ? 'declined' : 'delivered', ageDays: age, extraordinary: isFoot && rnd() < 0.4, qty: isFoot ? undefined : uniPick(), noPhotos: true,
+      just: histJust[isFoot ? 'footwear' : 'uniform'][Math.floor(rnd() * histJust[isFoot ? 'footwear' : 'uniform'].length)], buyerDecline: declined && rnd() < 0.7, admDecline: declined && rnd() >= 0.7 ? true : undefined, declineNote: declined ? declines[Math.floor(rnd() * declines.length)] : undefined });
+  }
+  // fluxo atual
+  mkReq({ u: users[4], kind: 'footwear', status: 'pending_adm', ageDays: 0.2 });
+  mkReq({ u: users[11], kind: 'uniform', status: 'pending_adm', ageDays: 3, qty: { camiseta: 2, calca: 1 } });
+  mkReq({ u: users[6], kind: 'uniform', status: 'buyer', ageDays: 2, qty: { camiseta_brigadista: 2 } });
+  mkReq({ u: users[0], kind: 'footwear', status: 'pending_adm', ageDays: 1, extraordinary: true });
+  mkReq({ u: users[12], kind: 'footwear', status: 'buyer', ageDays: 2, special: undefined });
+  mkReq({ u: users[9], kind: 'footwear', status: 'buyer', ageDays: 5 });
+  mkReq({ u: users[2], kind: 'uniform', status: 'buyer', ageDays: 1.5, qty: { calca: 2 } });
+  mkReq({ u: users[7], kind: 'footwear', status: 'approved', ageDays: 6 });
+  mkReq({ u: users[1], kind: 'footwear', status: 'ordered', ageDays: 9 });
+  mkReq({ u: users[3], kind: 'uniform', status: 'ready', ageDays: 12, qty: { camiseta: 3 } });
+  mkReq({ u: users[10], kind: 'footwear', status: 'declined', ageDays: 8, extraordinary: true, buyerDecline: true, appeal: true });
+  mkReq({ u: users[5], kind: 'footwear', status: 'declined', ageDays: 4, extraordinary: true, buyerDecline: true });
+  mkReq({ u: users[8], kind: 'uniform', status: 'declined', ageDays: 15, admDecline: true, qty: { camiseta: 1 } });
+  repo.put('meta', { id: 'counter', year, n: counter });
+  repo.put('settings', { id: 'catalog', items: DEFAULT_CATALOG.items, contract: { number: 'CT-4600187/2026', supplier: 'Fornecedor de EPI e uniformes (exemplo)', start: nowTs - 210 * DAY, end: nowTs + 155 * DAY, note: 'Reajuste anual previsto no aniversário do contrato.' } });
+  repo.put('shipments', { id: randomId(8), at: nowTs - 62 * DAY, note: 'Remessa do trimestre', by: gestor.id, byName: gestor.name, delivered: 3, createdAt: nowTs - 62 * DAY });
+  repo.put('shipments', { id: randomId(8), at: nowTs - 155 * DAY, note: '', by: gestor.id, byName: gestor.name, delivered: 5, createdAt: nowTs - 155 * DAY });
+  // alterações de tamanho recentes
+  const chg = [[users[3], 'pants', '40', '42', 1], [users[11], 'shirt', 'M', SPECIAL, 3]];
+  chg.forEach(([u, k, from, to, d]) => {
+    const before = { ...u.sizes, [k]: from, [`${k}Note`]: '' }; const after = { ...u.sizes };
+    const diff = sizeDiff(before, after);
+    repo.put('sizeChanges', { id: randomId(8), userId: u.id, userName: u.name, matricula: u.matricula, teamId: u.ownerId, by: u.id, byName: u.name, before, after, diff, at: nowTs - d * DAY });
+    repo.put('notifications', { id: randomId(8), userId: MANAGERS_INBOX, text: `${u.name} alterou tamanhos: ${diff.join(' · ')}`, requestId: null, at: nowTs - d * DAY, read: false, kind: 'size', userRef: u.id });
+  });
+  // avisos do fluxo atual
+  repo.all('requests').filter((r) => r.source === 'app').forEach((r) => {
+    if (r.status === 'pending_adm') { const n = { text: `${r.userName} pediu ${itemsLabel(r)}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}`, requestId: r.id, at: r.createdAt, read: false, kind: r.extraordinary ? 'extra' : 'new' }; repo.put('notifications', { id: randomId(8), userId: MANAGERS_INBOX, ...n }); if (r.teamId !== gestor.id) repo.put('notifications', { id: randomId(8), userId: r.teamId, ...n }); }
+    if (r.status === 'buyer') repo.put('notifications', { id: randomId(8), userId: BUYERS_INBOX, text: `${r.userName}: ${itemsLabel(r)} · protocolo ${r.protocol}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}`, requestId: r.id, at: r.admAt, read: false, kind: 'new' });
+    if (r.status === 'appeal') { const n = { text: `${r.userName} pediu recurso do pedido ${r.code}.`, requestId: r.id, at: r.appealAt, read: false, kind: 'appeal', reason: r.appealText }; repo.put('notifications', { id: randomId(8), userId: MANAGERS_INBOX, ...n }); if (r.teamId !== gestor.id) repo.put('notifications', { id: randomId(8), userId: r.teamId, ...n }); }
+    if (r.status === 'declined' && r.decidedAt > nowTs - 30 * DAY) repo.put('notifications', { id: randomId(8), userId: r.userId, text: `Pedido ${r.code} recusado ${r.declinedBy === 'buyer' ? 'pelo comprador' : 'pelo ADM'}.`, requestId: r.id, at: r.decidedAt, read: false, kind: 'declined', reason: r.decisionNote, decidedBy: r.decidedByName });
+    if (r.status === 'ordered') repo.put('notifications', { id: randomId(8), userId: r.userId, text: `Pedido ${r.code}: pedido SAP ${r.sapOrder} · código do item ${r.items.map((i) => i.sapItem).join(', ')}.`, requestId: r.id, at: r.orderedAt, read: false, kind: 'sap' });
+    if (r.status === 'ready') repo.put('notifications', { id: randomId(8), userId: r.userId, text: `Seu uniforme (${r.code}) está disponível para retirada.`, requestId: r.id, at: r.readyAt, read: false, kind: 'ready' });
+  });
+  // campanhas de atualização de dados: uma encerrada (remessa anterior) e uma aberta
+  const sign = (c, u, at, mode) => {
+    const cid = `${c.id}_${u.id}`, sigId = randomId(10);
+    repo.put('photos', { id: sigId, requestId: cid, userId: u.id, teamId: u.ownerId, kind: 'signature', data: demoSignature(u.name, u.name.charCodeAt(0) + at % 97), at });
+    const o = owners.find((x) => x.id === u.ownerId) || gestor;
+    const kit = { camiseta: 3, calca: 2 }; if (u.name.length % 5 === 0) { kit.camiseta = 2; kit.camiseta_brigadista = 1; } if (u.name.length % 7 === 0) kit.camiseta_coordenador = 2;
+    u.uniformKit = kit;
+    repo.put('confirmations', { id: cid, campaignId: c.id, campaignTitle: c.title, userId: u.id, userName: u.name, matricula: u.matricula, teamId: u.ownerId, teamName: u.ownerName, sector: u.sector, shift: u.shift, workTeam: u.workTeam, sizes: u.sizes, footwearModel: u.footwearModel, kit, signatureId: sigId, termsVersion: TERMS_VERSION, acceptLock: true, acceptData: true, at, collectedBy: mode === 'census' ? o.id : u.id, collectedByName: mode === 'census' ? o.name : u.name, mode });
+  };
+  const yr0 = new Date(nowTs).getFullYear();
+  const old = { id: randomId(8), code: `REM-${yr0}-01`, sapOrder: '4500981234', title: 'Remessa de uniformes · trimestre anterior', note: '', deadline: nowTs - 68 * DAY, teamId: 'all', teamName: 'Todos os times', status: 'closed', createdAt: nowTs - 80 * DAY, by: gestor.id, byName: gestor.name, closedAt: nowTs - 63 * DAY, closedBy: gestor.id, closedByName: gestor.name, termsVersion: TERMS_VERSION };
+  repo.put('campaigns', old);
+  users.forEach((u, i) => { if (i !== 9 && i !== 12) { sign(old, u, old.createdAt + (1 + (i % 10)) * DAY * 0.9, i % 3 === 0 ? 'census' : 'self'); repo.put('users', u); } });
+  old.report = { ...shipmentReport({ ...old, report: null }, repo.all('confirmations')), frozen: true, closedAt: old.closedAt, closedByName: gestor.name };
+  repo.put('campaigns', old);
+  const cur = { id: randomId(8), code: `REM-${yr0}-02`, title: 'Remessa de uniformes · próximo trimestre', note: 'Confira com atenção: depois de assinar, os tamanhos de camiseta e calça ficam travados até a entrega.', deadline: nowTs + 9 * DAY, teamId: 'all', teamName: 'Todos os times', status: 'open', createdAt: nowTs - 4 * DAY, by: gestor.id, byName: gestor.name, termsVersion: TERMS_VERSION };
+  repo.put('campaigns', cur);
+  [0, 1, 5, 7, 10, 13].forEach((i, k) => { const u = users[i]; const at = cur.createdAt + (0.3 + k * 0.5) * DAY; sign(cur, u, at, i === 7 ? 'census' : 'self'); u.uniformLock = { campaignId: cur.id, at }; repo.put('users', u); });
+  [...users, first].forEach((u) => repo.put('notifications', { id: randomId(8), userId: u.id, text: `Nova remessa de uniformes: confira seus tamanhos e assine a confirmação até ${new Date(cur.deadline).toLocaleDateString('pt-BR')}.`, requestId: null, at: cur.createdAt, read: false, kind: 'campaign', campaignId: cur.id, reason: cur.note }));
+  repo.put('audit', { id: randomId(8), at: nowTs - 60000, actorId: null, actorName: 'Sistema', action: 'Base de demonstração criada', detail: `${users.length + 1} colaboradores · ${counter} pedidos` });
+  void first;
+  return true;
+}
