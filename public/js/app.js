@@ -4,6 +4,7 @@ import {
   OPEN_STATUSES, footwearEligibility, footwearForecast, leadStats, stageAge, itemsLabel, addMonths, DAY, shipmentInfo, missingData, guessModel,
   TERM_LOCK_TITLE, TERM_LOCK_TEXT, TERM_DATA_TITLE, TERM_DATA_TEXT, campaignFor, uniformLocked,
   UNIFORMS, ALL_ITEMS, itemById, itemPrice, itemKey, SIZE_KIND, defaultKit, shipmentReport, initialsPassword,
+  codeFor, uniformsFor, choiceGroups, isCoordinator, ACCESS_LABEL,
 } from './core/service.js';
 import { esc, $, $$, fmt, icon, initials, brandMark, toast, openWindow, confirmWindow, closeAllWindows, copyText, barChart, hbars, bindChart, gauge } from './ui.js';
 import { compressImage } from './photos.js';
@@ -834,7 +835,7 @@ const VIEWS = {
             ${sizesFields(u)}
           </section>
           <section class="card stack" style="align-content:start">
-            ${camp ? `${kitFields(defaultKit(u)).replace('Peças que você usa', 'Peças que o colaborador usa')}${termsHTML(camp, true)}<div class="field"><span class="label">Assinatura do colaborador</span><div id="cs-sig"></div></div>` : `<div class="notice info small">${icon('info')}<span>Sem campanha selecionada: salva só os dados do cadastro.</span></div>`}
+            ${camp ? `${kitFields(defaultKit(u), u).replace('Peças que você usa', 'Peças que o colaborador usa')}${termsHTML(camp, true)}<div class="field"><span class="label">Assinatura do colaborador</span><div id="cs-sig"></div></div>` : `<div class="notice info small">${icon('info')}<span>Sem campanha selecionada: salva só os dados do cadastro.</span></div>`}
             <div class="error-text" id="cs-e"></div>
             <div class="flex" style="flex-wrap:wrap">
               <button class="btn" data-action="censusMove" data-v="-1" ${C.idx === 0 ? 'disabled' : ''}>${icon('back')}Anterior</button>
@@ -919,12 +920,12 @@ const VIEWS = {
     const list = (kind) => cat.items.filter((x) => x.kind === kind && (showArch || x.active !== false));
     const used = (id) => S.data.requests.filter((r) => (r.items || []).some((i) => itemKey(i) === id)).length;
     const row = (x) => `<tr data-action="editItem" data-id="${x.id}">
-      <td class="num">${esc(x.code || '—')}</td>
+      <td class="num">${Object.keys(x.codes || {}).length ? `${Object.keys(x.codes).length} códigos<div class="small muted">um por tamanho</div>` : esc(x.code || '—')}</td>
       <td><div class="flex" style="gap:8px">${x.kind === 'uniform' ? `<span class="swatch" style="background:${esc(x.color || '#5B6472')}"></span>` : `<span class="cat-ic">${icon(x.type === 'bota' ? 'boot' : 'shoe')}</span>`}<b>${esc(x.label)}</b></div>${x.short && x.short !== x.label ? `<div class="small muted">${esc(x.short)}</div>` : ''}</td>
       <td>${esc(SIZE_KIND[x.size] || '—')}${x.special ? ' <span class="pill special">Especial</span>' : ''}</td>
       <td class="r"><b>${fmt.money(x.price)}</b></td>
       <td class="r">${used(x.id)}</td>
-      <td>${x.active === false ? '<span class="pill cancelled">Arquivado</span>' : '<span class="pill delivered">Ativo</span>'}</td></tr>`;
+      <td>${x.active === false ? '<span class="pill cancelled">Arquivado</span>' : x.kind === 'uniform' && x.access === 'off' ? '<span class="pill neutral">Não liberado</span>' : x.kind === 'uniform' && x.access === 'coord' ? '<span class="pill pending_adm">Só coordenadores</span>' : '<span class="pill delivered">Liberado</span>'}${x.choice ? ' <span class="pill neutral">Modelo no cadastro</span>' : ''}</td></tr>`;
     const table = (kind, title) => `<div class="list-head">${title}</div><div class="table-wrap"><table class="data"><thead><tr><th>Código</th><th>Descrição</th><th>Tamanhos</th><th class="r">Preço unitário</th><th class="r">Pedidos</th><th>Situação</th></tr></thead><tbody>${list(kind).map(row).join('') || '<tr><td colspan="6" class="muted">Nenhum item.</td></tr>'}</tbody></table></div>`;
     const archived = cat.items.filter((x) => x.active === false).length;
     return {
@@ -1155,7 +1156,7 @@ function requestFormHTML(u, d) {
   return `<div class="grid grid-2">
     <form class="card stack" id="rf" style="gap:18px">
       <div class="notice warn">${icon('bolt')}<span>Pedidos de uniforme são sempre <b>extraordinários</b>: passam pela aprovação do ADM e do comprador.</span></div>
-      <div class="field"><span class="label">Peças (até ${max} de cada)</span>${UNIFORMS.map(piece).join('')}
+      <div class="field"><span class="label">Peças (até ${max} de cada)</span>${uniformsFor(u).map(piece).join('') || '<p class="muted small" style="margin:0">Nenhuma peça de uniforme liberada para este cadastro.</p>'}
         <button type="button" class="btn btn-sm btn-plain" style="justify-self:start" data-action="${u.id === S.data.user.id ? 'mySizes' : 'userSizes'}" data-id="${u.id}">${icon('ruler')}Alterar tamanhos</button></div>
       ${photos}${just}
       <div class="error-text" id="rf-err" role="alert"></div>
@@ -1167,7 +1168,7 @@ function requestFormHTML(u, d) {
 function sideSummary(u, d) {
   return `<div class="stack" style="align-content:start">
     <section class="card"><div class="card-head"><h3>Como funciona</h3></div>
-      <div class="timeline">${[['Você envia', 'Com fotos e a sua justificativa.'], ['ADM analisa', 'Registra a requisição e informa o protocolo.'], ['Comprador decide', 'Aprova ou recusa com o motivo.'], ['Pedido SAP', 'Você recebe o nº do pedido e o código do item.'], ['Retirada', d.kind === 'footwear' ? 'A data da retirada conta para a próxima troca.' : 'Você confirma quando retirar.']].map(([t, s2]) => `<div class="tl-item"><div class="tl-dot"></div><div><div class="tl-t">${t}</div><div class="tl-s">${s2}</div></div></div>`).join('')}</div>
+      <div class="timeline">${[['Você envia', 'Com fotos e a sua justificativa.'], ['ADM analisa', 'Registra a requisição e informa o protocolo.'], ['Comprador decide', 'Aprova ou recusa com o motivo.'], ['Pedido SAP', 'Você recebe o nº do pedido SAP.'], ['Retirada', d.kind === 'footwear' ? 'A data da retirada conta para a próxima troca.' : 'Você confirma quando retirar.']].map(([t, s2]) => `<div class="tl-item"><div class="tl-dot"></div><div><div class="tl-t">${t}</div><div class="tl-s">${s2}</div></div></div>`).join('')}</div>
       <p class="hint" style="margin:0">Se for recusado, você pode pedir recurso uma vez, explicando o motivo.</p></section>
     <section class="card"><div class="card-head"><h3>${esc(u.name)}</h3></div>${sizeTiles(u, { compact: true })}</section>
   </div>`;
@@ -1276,7 +1277,7 @@ const ACTIONS = {
         ${r.status === 'declined' ? `<div class="notice warn" style="background:var(--bad-soft)">${icon('xCircle')}<span><b>Recusado ${r.declinedBy === 'buyer' ? 'pelo comprador' : 'pelo ADM'}${r.decidedByName ? ` (${esc(r.decidedByName)})` : ''}.</b> ${esc(r.decisionNote || '')}</span></div>` : ''}
         ${r.status === 'appeal' ? `<div class="notice warn">${icon('undo')}<span><b>Recurso em análise.</b> ${esc(r.appealText || '')}</span></div>` : ''}
         ${r.sapOrder ? `<div class="sap-box"><div class="pair"><div><div class="lbl">Pedido SAP</div><div class="code">${esc(r.sapOrder)}</div></div><button class="btn btn-sm" data-copy="${esc(r.sapOrder)}">${icon('copy')}Copiar</button></div>
-          ${r.items.map((it) => `<div class="pair"><div><div class="lbl">Código do item · ${esc(it.piece === 'footwear' ? 'calçado' : PIECES[it.piece].toLowerCase())}</div><div class="code">${esc(it.sapItem || '—')}</div></div>${it.sapItem ? `<button class="btn btn-sm" data-copy="${esc(it.sapItem)}">${icon('copy')}Copiar</button>` : ''}</div>`).join('')}</div>` : ''}
+          ${!(isStaff() || isBuyer()) ? '' : r.items.map((it) => `<div class="pair"><div><div class="lbl">Código do item · ${esc(it.piece === 'footwear' ? 'calçado' : PIECES[it.piece].toLowerCase())}</div><div class="code">${esc(it.sapItem || '—')}</div></div>${it.sapItem ? `<button class="btn btn-sm" data-copy="${esc(it.sapItem)}">${icon('copy')}Copiar</button>` : ''}</div>`).join('')}</div>` : ''}
         ${!own && isStaff() && ['ordered', 'ready'].includes(r.status) ? `<div class="link-strip">${icon('scissors')}<span>Etiqueta${r.items.length > 1 ? 's' : ''} deste pedido com código do item e nº do pedido SAP${r.items.some((i) => i.piece === 'footwear') && r.items.some((i) => i.piece !== 'footwear') ? ' (calçado separado do uniforme)' : ''}.</span><button class="btn btn-sm btn-tint" data-action="printReqLabels" data-id="${r.id}">${icon('printer')}Imprimir</button></div>` : ''}
         <dl class="kv">
           <dt>Solicitado em</dt><dd>${fmt.dt(r.createdAt)}${r.requestedBy !== r.userId ? ` · por ${esc(r.requestedByName)}` : ''}</dd>
@@ -1635,6 +1636,8 @@ function userForm(u, opts = {}) {
         <div class="field"><label for="uf-shift">Turno</label><select class="input" id="uf-shift">${shiftOpts.map((t) => `<option value="${esc(t)}" ${u.shift === t ? 'selected' : ''}>${t ? esc(t) : 'Sem turno'}</option>`).join('')}</select></div>
       </div>
       ${owners.length ? `<div class="field" id="uf-ownf"><label for="uf-own">Responsável (time)</label><select class="input" id="uf-own">${owners.map(([id, l]) => `<option value="${id}" ${ownerVal === id ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span class="hint">O ADM responsável vê e gere este colaborador. Você continua vendo todos.</span></div>` : ''}
+      ${(() => { const g = choiceGroups().camiseta_azul || []; return `<div id="uf-unif" class="stack" style="gap:10px">${g.length > 1 ? `<div class="field"><label for="uf-blue">Modelo da camiseta azul</label><select class="input" id="uf-blue"><option value="">Não definido (vê os ${g.length} modelos)</option>${g.map((x) => `<option value="${x.id}" ${u.uniformModels?.camiseta_azul === x.id ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select><span class="hint">O colaborador só vê e pede o modelo escolhido aqui.</span></div>` : ''}
+        <label class="flex between" style="cursor:pointer"><span>Coordenador(a): pode pedir as peças de coordenação (polo laranja)</span><span class="switch"><input type="checkbox" id="uf-coord" ${u.coordinator ? 'checked' : ''}><span></span></span></label></div>`; })()}
       ${isNew ? `<div id="uf-szf"><div class="list-head" style="padding:6px 0 0">Tamanhos (opcional: o colaborador também pode preencher)</div>${sizesFields(u)}</div>` : ''}
       ${isAdmin() && isNew ? `<div class="notice info small">${icon('info')}<span>O colaborador entra no seu time. Só você e o gestor veem e gerem este cadastro.</span></div>` : ''}
       <div class="field"><label for="uf-pw">${isNew ? 'Senha' : 'Nova senha (opcional)'}</label><input class="input" id="uf-pw" type="text" autocomplete="off" placeholder="${isNew ? 'Deixe em branco para gerar uma provisória' : 'Deixe em branco para manter a atual'}"><span class="hint">Pelo menos 6 caracteres, com letras e números. Nenhum e-mail é necessário.</span></div>
@@ -1648,6 +1651,7 @@ function userForm(u, opts = {}) {
         $('#uf-rh', win).textContent = isManager() ? hints[r] : '';
         const of = $('#uf-ownf', win); if (of) of.style.display = r === 'requester' ? '' : 'none';
         const sf = $('#uf-szf', win); if (sf) sf.style.display = r === 'requester' ? '' : 'none';
+        const uf = $('#uf-unif', win); if (uf) uf.style.display = r === 'requester' ? '' : 'none';
       };
       sync();
       if ($('#uf-szf', win)) bindSizes(win);
@@ -1658,6 +1662,7 @@ function userForm(u, opts = {}) {
           const pw = $('#uf-pw', win).value;
           const payload = { id: u.id, name: $('#uf-name', win).value, matricula: $('#uf-mat', win).value, sector: $('#uf-sec', win).value, shift: $('#uf-shift', win).value, role: r, active: u.active !== false, password: pw || undefined, requireChange: $('#uf-rc', win).checked };
           if (isManager() && r === 'requester' && $('#uf-own', win)) payload.ownerId = $('#uf-own', win).value;
+          if (r === 'requester') { payload.coordinator = $('#uf-coord', win).checked; if ($('#uf-blue', win)) payload.uniformModels = { ...(u.uniformModels || {}), camiseta_azul: $('#uf-blue', win).value || undefined }; }
           if (isNew && r === 'requester') { payload.sizes = readSizes(win); payload.footwearModel = $('#sz-model', win).value || null; payload.workTeam = $('#sz-team', win).value; }
           const res = await S.api.call('saveUser', payload);
           await refresh(); close(); renderSoft();
@@ -2008,7 +2013,7 @@ function confirmDataWindow(campaignId) {
       <dl class="kv"><dt>Nome</dt><dd>${esc(u.name)}</dd><dt>Matrícula</dt><dd>${esc(u.matricula)}</dd><dt>Linha</dt><dd>${esc(u.sector || '—')}</dd><dt>Turno</dt><dd>${esc(u.shift || '—')}</dd></dl>
       <p class="hint" style="margin:-6px 0 0">Linha ou turno errados? Avise o seu ADM antes de assinar.</p>
       ${sizesFields(u)}
-      ${kitFields(defaultKit(u))}
+      ${kitFields(defaultKit(u), u)}
       ${termsHTML(c)}
       <div class="field"><span class="label">Sua assinatura</span><div id="cf-sig"></div></div>
       <div class="error-text" id="cf-e"></div>`,
@@ -2115,12 +2120,12 @@ function shipmentReportHTML(id) {
     </tbody></table></div>
     <h2>Resumo por peça</h2>
     <table><thead><tr><th>Código do item</th><th>Peça</th><th>Colaboradores que usam</th><th>Quantidade</th><th>Preço unitário</th><th>Valor</th></tr></thead><tbody>
-      ${R.items.map((x) => `<tr><td>${esc(x.code || '—')}</td><td>${esc(x.label)}</td><td>${x.people}</td><td><b>${x.qty}</b></td><td>${fmt.money(x.unitPrice)}</td><td>${fmt.money(x.value)}</td></tr>`).join('')}
+      ${R.items.map((x) => `<tr><td>${esc(x.code || (x.sizes.some((z) => z.code) ? 'por tamanho' : '—'))}</td><td>${esc(x.label)}</td><td>${x.people}</td><td><b>${x.qty}</b></td><td>${fmt.money(x.unitPrice)}</td><td>${fmt.money(x.value)}</td></tr>`).join('')}
       <tr><td></td><td><b>Total</b></td><td></td><td><b>${R.totalQty}</b></td><td></td><td><b>${fmt.money(R.totalValue)}</b></td></tr>
     </tbody></table>
     <h2>Grade por peça e tamanho</h2>
     <table><thead><tr><th>Código do item</th><th>Peça</th><th>Tamanho</th><th>Colaboradores</th><th>Quantidade</th><th>Valor</th></tr></thead><tbody>
-      ${R.items.map((x) => x.sizes.map((z, i) => `<tr><td>${i ? '' : esc(x.code || '—')}</td><td>${i ? '' : esc(x.label)}</td><td><b>${esc(z.size)}</b></td><td>${z.people}</td><td><b>${z.qty}</b></td><td>${fmt.money(z.qty * x.unitPrice)}</td></tr>`).join('')).join('')}
+      ${R.items.map((x) => x.sizes.map((z, i) => `<tr><td>${esc(z.code || (i ? '' : x.code || '—'))}</td><td>${i ? '' : esc(x.label)}</td><td><b>${esc(z.size)}</b></td><td>${z.people}</td><td><b>${z.qty}</b></td><td>${fmt.money(z.qty * x.unitPrice)}</td></tr>`).join('')).join('')}
     </tbody></table>
     ${st.pending && c.status === 'open' ? `<p style="font-size:8pt">${st.pending} colaborador(es) ainda não assinaram e não entram nas quantidades acima.</p>` : ''}
     <p style="font-size:8pt">As quantidades vêm das confirmações assinadas na Lista de assinaturas ${esc(c.code || '')}: cada colaborador informou as peças que usa e confirmou os tamanhos. Os preços são os do catálogo ${R.frozen ? 'no dia do fechamento' : 'de hoje'}.</p>
@@ -2131,14 +2136,14 @@ function reportCard(c) {
   return `<section class="card stack">
     <div class="card-head"><h3>Relatório da remessa</h3>${R.frozen ? '<span class="pill cancelled">Fechado</span>' : '<span class="pill ready">Em aberto</span>'}<span class="sub right">${R.frozen ? `fechado em ${fmt.dateY(R.closedAt)} junto com a lista de assinaturas` : 'parcial: soma as peças de quem já assinou'}</span></div>
     ${R.items.length ? `<div class="table-wrap" style="box-shadow:none;border:1px solid var(--sep)"><table class="data"><thead><tr><th>Código</th><th>Peça</th><th>Tamanhos</th><th class="r">Pessoas</th><th class="r">Qtd.</th><th class="r">Preço</th><th class="r">Valor</th></tr></thead><tbody>
-      ${R.items.map((x) => `<tr style="cursor:default"><td class="num">${esc(x.code || '—')}</td><td><b>${esc(x.short)}</b></td><td class="small">${x.sizes.map((z) => `${esc(z.size)}: ${z.qty}`).join(' · ')}</td><td class="r">${x.people}</td><td class="r"><b>${x.qty}</b></td><td class="r">${fmt.money(x.unitPrice)}</td><td class="r">${fmt.money(x.value)}</td></tr>`).join('')}
+      ${R.items.map((x) => `<tr style="cursor:default"><td class="num">${esc(x.code || (x.sizes.some((z) => z.code) ? 'por tamanho' : '—'))}</td><td><b>${esc(x.short)}</b></td><td class="small">${x.sizes.map((z) => `${esc(z.size)}: ${z.qty}`).join(' · ')}</td><td class="r">${x.people}</td><td class="r"><b>${x.qty}</b></td><td class="r">${fmt.money(x.unitPrice)}</td><td class="r">${fmt.money(x.value)}</td></tr>`).join('')}
       <tr style="cursor:default"><td></td><td><b>Total</b></td><td></td><td class="r">${R.signed}</td><td class="r"><b>${R.totalQty}</b></td><td></td><td class="r"><b>${fmt.money(R.totalValue)}</b></td></tr></tbody></table></div>` : empty('box', 'Ninguém assinou ainda', 'As peças entram no relatório conforme as pessoas assinam.')}
     <div class="flex" style="flex-wrap:wrap"><button class="btn btn-primary btn-sm" data-action="printShipmentDocs" data-id="${c.id}">${icon('printer')}Imprimir relatório + assinaturas</button><button class="btn btn-sm" data-action="printShipmentReport" data-id="${c.id}">Só o relatório</button><button class="btn btn-sm" data-action="printSignatures" data-id="${c.id}">Só as assinaturas</button></div>
   </section>`;
 }
 // peças de uniforme que o colaborador usa na remessa
-function kitFields(kit) {
-  return `<div class="field"><span class="label">Peças que você usa nesta remessa</span>${UNIFORMS.map((it) => `<div class="qty-row"><div class="kind-ic uniform" style="color:${esc(it.color || 'var(--tint)')}">${icon(it.size === 'pants' ? 'pants' : 'shirt')}</div><div class="grow"><b>${esc(it.label)}</b><div class="small muted">${it.size === 'none' ? 'Tamanho único' : `Tamanho de ${it.size === 'pants' ? 'calça' : 'camiseta'}`}</div></div>
+function kitFields(kit, u) {
+  return `<div class="field"><span class="label">Peças que você usa nesta remessa</span>${uniformsFor(u).map((it) => `<div class="qty-row"><div class="kind-ic uniform" style="color:${esc(it.color || 'var(--tint)')}">${icon(it.size === 'pants' ? 'pants' : 'shirt')}</div><div class="grow"><b>${esc(it.label)}</b><div class="small muted">${it.size === 'none' ? 'Tamanho único' : `Tamanho de ${it.size === 'pants' ? 'calça' : 'camiseta'}`}</div></div>
     <div class="stepper"><button type="button" data-kit="${it.id}" data-d="-1" aria-label="Menos">−</button><input id="kit-${it.id}" inputmode="numeric" value="${kit[it.id] || 0}" readonly><button type="button" data-kit="${it.id}" data-d="1" aria-label="Mais">+</button></div></div>`).join('')}</div>`;
 }
 function bindKit(root) {
@@ -2213,7 +2218,7 @@ function buildLabels(opts = {}) {
   const person = (u, over = {}) => ({ id: u.id, name: u.name, matricula: u.matricula, workTeam: over.workTeam ?? u.workTeam, shift: over.shift ?? u.shift, ownerName: u.ownerName, ownerId: u.ownerId });
   const footLabel = (p, model, size, sizeNote, code, order, ref) => ({ type: 'footwear', p, model, size, sizeNote, code, order, ref });
   const uniLabel = (p, lines, order, ref) => ({ type: 'uniform', p, lines, order, ref });
-  const uniLine = (id, qty, sizes, code) => { const it = itemById(id) || {}; const key = it.size === 'none' ? null : it.size; return { name: it.short || it.label || id, size: key ? (sizes?.[key] === SPECIAL ? 'ESP' : sizes?.[key] || '—') : 'Único', qty, code: code || it.code || '' }; };
+  const uniLine = (id, qty, sizes, code) => { const it = itemById(id) || {}; const key = it.size === 'none' ? null : it.size; return { name: it.short || it.label || id, size: key ? (sizes?.[key] === SPECIAL ? 'ESP' : sizes?.[key] || '—') : 'Único', qty, code: code || codeFor(it, key ? sizes?.[key] : null) }; };
   const out = [];
   if (src === 'pickup') {
     S.data.requests.filter((r) => (opts.only ? r.id === opts.only : ['ordered', 'ready'].includes(r.status))).forEach((r) => {
@@ -2222,7 +2227,7 @@ function buildLabels(opts = {}) {
       const p = person(u, { workTeam: r.workTeam || u.workTeam, shift: r.shift || u.shift });
       const foot = r.items.filter((i) => i.piece === 'footwear'); const uni = r.items.filter((i) => i.piece !== 'footwear');
       foot.forEach((i) => out.push(footLabel(p, i.model, i.size, i.sizeNote, i.sapItem || i.itemCode || footwearById(i.model)?.code || '', r.sapOrder || '', r.code)));
-      if (uni.length) out.push(uniLabel(p, uni.map((i) => ({ name: itemById(i.piece)?.short || i.label, size: i.size ? (i.size === SPECIAL ? 'ESP' : i.size) : 'Único', qty: i.qty || 1, code: i.sapItem || i.itemCode || itemById(i.piece)?.code || '' })), r.sapOrder || '', r.code));
+      if (uni.length) out.push(uniLabel(p, uni.map((i) => ({ name: itemById(i.piece)?.short || i.label, size: i.size ? (i.size === SPECIAL ? 'ESP' : i.size) : 'Único', qty: i.qty || 1, code: i.sapItem || i.itemCode || codeFor(itemById(i.piece), i.size) || '' })), r.sapOrder || '', r.code));
     });
   } else if (src.startsWith('campaign:')) {
     const c = (S.data.campaigns || []).find((x) => `campaign:${x.id}` === src);
@@ -2320,16 +2325,21 @@ function itemWindow(it, kind) {
         <label class="flex" style="gap:8px;cursor:pointer"><input type="checkbox" id="ci-sp" ${it.special ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--tint)"><span>Calçado especial: exige foto do botton ou laudo, ou a declaração de laudo médico</span></label>`
       : `<div class="grid grid-2" style="gap:12px"><div class="field"><label for="ci-z">Tamanhos</label><select class="input" id="ci-z">${['shirt', 'pants', 'none'].map((k) => `<option value="${k}" ${it.size === k ? 'selected' : ''}>${SIZE_KIND[k]}</option>`).join('')}</select><span class="hint">Usa o tamanho que o colaborador cadastrou no perfil.</span></div>
         <div class="field"><label for="ci-k">Cor</label><input class="input" type="color" id="ci-k" value="${esc(it.color || '#1F4FA3')}" style="height:44px;padding:4px"></div></div>
+        <div class="field"><span class="label">Código SAP por tamanho</span><div id="ci-codes"></div><span class="hint">Cada tamanho tem o próprio código; ele vai no pedido, na devolutiva SAP e nas etiquetas. Só gestor, ADM e comprador veem.</span></div>
+        <div class="field"><label for="ci-ac">Quem pode pedir</label><select class="input" id="ci-ac">${Object.entries(ACCESS_LABEL).map(([k, l]) => `<option value="${k}" ${(it.access || 'all') === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="hint">Coordenadores: os ADMs e quem estiver marcado como coordenador(a) no cadastro.</span></div>
+        <label class="flex" style="gap:8px;cursor:pointer"><input type="checkbox" id="ci-ch" ${it.choice ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--tint)"><span>Modelo de camiseta azul: cada pessoa usa um só modelo, definido no cadastro dela</span></label>
         <div class="field"><label for="ci-q">Quantidade padrão por colaborador na remessa</label><input class="input num" id="ci-q" inputmode="numeric" value="${it.kitQty || 0}"><span class="hint">Sugestão inicial na confirmação de quem ainda não informou as peças.</span></div>`}
       ${isNew ? '' : `<label class="flex" style="gap:8px;cursor:pointer"><span class="switch"><input type="checkbox" id="ci-a" ${it.active !== false ? 'checked' : ''}><span></span></span><span>Ativo (aparece para os colaboradores pedirem)</span></label>`}
       <div class="error-text" id="ci-e"></div>`,
     foot: `${isNew ? '' : `<button class="btn btn-danger" id="ci-del" style="margin-right:auto">${icon('trash')}Excluir</button>`}<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="ci-ok">Salvar</button>`,
     onMount(win, close) {
       let type = it.type || 'sapato';
+      const codesHTML = () => { const z = $('#ci-z', win)?.value || it.size; const list = z === 'shirt' ? SHIRT_SIZES : z === 'pants' ? PANTS_SIZES : []; return list.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${list.map((k) => `<label class="flex" style="gap:6px"><b style="min-width:30px">${esc(k)}</b><input class="input num" data-code="${esc(k)}" maxlength="20" value="${esc(it.codes?.[k] || '')}" placeholder="—"></label>`).join('')}</div>` : '<p class="muted small" style="margin:0">Tamanho único: use o código do item acima.</p>'; };
+      const cbox = $('#ci-codes', win); if (cbox) { cbox.innerHTML = codesHTML(); $('#ci-z', win).addEventListener('change', () => { cbox.innerHTML = codesHTML(); }); }
       $('#ci-t', win)?.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; type = b.dataset.v; $$('#ci-t [data-v]', win).forEach((x) => x.setAttribute('aria-pressed', x === b)); });
       $('#ci-ok', win).onclick = async () => {
         try {
-          await act('saveCatalogItem', { id: it.id, kind: it.kind, label: $('#ci-l', win).value, short: $('#ci-s', win).value, code: $('#ci-c', win).value, price: $('#ci-p', win).value, type, special: $('#ci-sp', win)?.checked, size: $('#ci-z', win)?.value, color: $('#ci-k', win)?.value, kitQty: $('#ci-q', win)?.value, active: $('#ci-a', win) ? $('#ci-a', win).checked : true }, isNew ? 'Item criado' : 'Item salvo');
+          await act('saveCatalogItem', { id: it.id, kind: it.kind, label: $('#ci-l', win).value, short: $('#ci-s', win).value, code: $('#ci-c', win).value, price: $('#ci-p', win).value, type, special: $('#ci-sp', win)?.checked, size: $('#ci-z', win)?.value, color: $('#ci-k', win)?.value, kitQty: $('#ci-q', win)?.value, codes: cbox ? Object.fromEntries($$('[data-code]', win).map((x) => [x.dataset.code, x.value])) : undefined, access: $('#ci-ac', win)?.value, choice: $('#ci-ch', win) ? $('#ci-ch', win).checked : undefined, active: $('#ci-a', win) ? $('#ci-a', win).checked : true }, isNew ? 'Item criado' : 'Item salvo');
           close();
         } catch (e) { $('#ci-e', win).textContent = e.message; }
       };
