@@ -439,7 +439,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         sizeChanges: isStaff(user) ? repo.all('sizeChanges').filter((c) => role === 'manager' || c.teamId === user.id).sort((a, b) => b.at - a.at) : repo.all('sizeChanges').filter((c) => c.userId === user.id).sort((a, b) => b.at - a.at),
         notifications: repo.all('notifications').filter(inbox).sort((a, b) => b.at - a.at).slice(0, 100),
         shipments: isStaff(user) ? repo.all('shipments').sort((a, b) => b.at - a.at) : [],
-        campaigns: repo.all('campaigns').filter((c) => role === 'manager' || (role === 'admin' ? (c.teamId === 'all' || c.teamId === user.id) : role === 'requester' && c.status === 'open')).sort((a, b) => b.createdAt - a.createdAt),
+        campaigns: repo.all('campaigns').filter((c) => c.status !== 'deleted').filter((c) => role === 'manager' || (role === 'admin' ? (c.teamId === 'all' || c.teamId === user.id) : role === 'requester' && c.status === 'open')).sort((a, b) => b.createdAt - a.createdAt),
         confirmations: repo.all('confirmations').filter((c) => role === 'manager' || (role === 'admin' ? c.teamId === user.id : c.userId === user.id)).sort((a, b) => b.at - a.at),
         audit: role === 'manager' ? repo.all('audit').sort((a, b) => b.at - a.at).slice(0, 300) : [],
         serverTime: now(),
@@ -840,6 +840,23 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       repo.put('campaigns', c);
       audit(user, 'Campanha e relatório da remessa encerrados', `${c.title} · ${repo.all('confirmations').filter((x) => x.campaignId === id).length} assinatura(s)`);
       return { campaign: c };
+    },
+    // apagar uma remessa (campanha): some das telas e dos documentos, as assinaturas dela são removidas e o uniforme destrava
+    async deleteCampaign(user, { id }) {
+      requireStaff(user);
+      const c = repo.get('campaigns', id); if (!c || c.status === 'deleted') throw new AppError('Remessa não encontrada.', 404);
+      if (user.role === 'admin' && c.teamId !== user.id) throw new AppError('Só o gestor apaga uma remessa de todos os times.', 403);
+      const confs = repo.all('confirmations').filter((x) => x.campaignId === id);
+      for (const x of confs) {
+        if (x.signatureId) repo.del('photos', x.signatureId);
+        repo.del('confirmations', x.id);
+        const u = repo.get('users', x.userId);
+        if (u && u.uniformLock?.campaignId === id) { u.uniformLock = null; repo.put('users', u); }
+      }
+      c.status = 'deleted'; c.deletedAt = now(); c.deletedBy = user.id; c.deletedByName = user.name;
+      repo.put('campaigns', c);
+      audit(user, 'Remessa apagada', `${c.code || ''} ${c.title} · ${confs.length} assinatura(s) removida(s)`);
+      return { removed: confs.length };
     },
     // Confirmação dos dados com as duas declarações e a assinatura (pelo próprio colaborador ou no modo recenseador)
     async confirmData(user, p) {
