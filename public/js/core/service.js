@@ -7,12 +7,14 @@ export const DAY = 86400000;
 // Catálogo padrão (o gestor e o comprador editam em Catálogo; fica em settings/catalog)
 export const DEFAULT_CATALOG = {
   items: [
-    { id: 'sapato_antiestatico', kind: 'footwear', label: 'Sapato composite antiestático', short: 'Sapato antiestático', type: 'sapato', size: 'shoe', code: '1000410021', price: 189.9, active: true },
-    { id: 'sapato_comum', kind: 'footwear', label: 'Sapato composite comum', short: 'Sapato comum', type: 'sapato', size: 'shoe', code: '1000410022', price: 159.9, active: true },
-    { id: 'bota_antiestatica', kind: 'footwear', label: 'Bota composite antiestática', short: 'Bota antiestática', type: 'bota', size: 'shoe', code: '1000410031', price: 219.9, active: true },
-    { id: 'bota_comum', kind: 'footwear', label: 'Bota composite comum', short: 'Bota comum', type: 'bota', size: 'shoe', code: '1000410032', price: 189.9, active: true },
-    { id: 'sapato_amarrar_especial', kind: 'footwear', label: 'Sapato composite de amarrar (especial)', short: 'Sapato de amarrar · especial', type: 'sapato', size: 'shoe', special: true, code: '1000410041', price: 249.9, active: true },
-    { id: 'bota_amarrar_especial', kind: 'footwear', label: 'Bota composite de amarrar (especial)', short: 'Bota de amarrar · especial', type: 'bota', size: 'shoe', special: true, code: '1000410042', price: 279.9, active: true },
+    // calçados do contrato 2026/2027 (filial 016): código SAP por número, marca e preço. O colaborador vê só o nome e escolhe modelo e número
+    { id: 'bota_estival', kind: 'footwear', label: 'Bota de couro com cadarço', short: 'Bota cadarço', type: 'bota', size: 'shoe', brand: 'ESTIVAL', desc: 'BOTA COURO BIC COMPOSITE C/CADARCO S.PU BIDENSIDADE PRETO WO10033S1 (nº 33, sem código SAP no contrato) · BIC PLAST WO10031S1 (nº 34 a 46)', extraSizes: ['33'], codes: { 34: '5110021233', 35: '5110021225', 36: '5110021226', 37: '5110021227', 38: '5110021228', 39: '5110021229', 40: '5110021230', 41: '5110021231', 42: '5110021232', 43: '5110021215', 44: '5110021216', 45: '5110021217', 46: '5110021218' }, code: '', price: 177.75, active: true },
+    { id: 'botina_amarrar', kind: 'footwear', label: 'Botina de amarrar bico composite (nº 33)', short: 'Botina amarrar nº 33', type: 'bota', size: 'shoe', brand: 'CONFORTO', desc: 'BOTINA AMARRAR B/COMP 33 CA42553', codes: { 33: '5110021224' }, code: '', price: 214.11, active: true },
+    { id: 'botina_elastico', kind: 'footwear', label: 'Botina de couro com elástico bico composite', short: 'Botina elástico', type: 'bota', size: 'shoe', brand: 'CONFORTO', desc: 'BOTINA COU.ELAS. BIQ.COMPOSITE BV52505 - BV52405', codes: { 34: '5110000623', 35: '5110000624', 36: '5110000625', 37: '5110000626', 38: '5110000628', 39: '5110000629', 40: '5110000630', 41: '5110000631', 42: '5110000632', 43: '5110000633', 44: '5110000634', 45: '5110000635', 46: '5110000636' }, code: '', price: 132.81, active: true },
+    { id: 'sapato_cadarco', kind: 'footwear', label: 'Sapato de couro com cadarço bico PVC', short: 'Sapato cadarço', type: 'sapato', size: 'shoe', brand: 'ESTIVAL', desc: 'SAPATO COU.CAD.BIQ.PVC S.PU BIDENSIDADE PRETO WO10041S1', codes: { 33: '5110021379', 34: '5110021388', 35: '5110021380', 36: '5110021381', 37: '5110021382', 38: '5110021383', 39: '5110021384', 40: '5110021385', 41: '5110021386', 42: '5110021387', 43: '5110021375', 44: '5110021376', 45: '5110021377', 46: '5110021378' }, code: '', price: 189.4, active: true },
+    { id: 'sapato_antiestatico', kind: 'footwear', label: 'Sapato de couro com elástico bico composite antiestático', short: 'Sapato antiestático', type: 'sapato', size: 'shoe', brand: 'CONFORTO', desc: 'SAPATO COU.ELAS. BIQ. COMPOSITE S.PU BIDENSIDADE ANTIESTATICO SV62575', codes: { 34: '5110000638', 35: '5110000639', 36: '5110000640', 37: '5110000641', 38: '5110000642', 39: '5110000643', 40: '5110000644', 41: '5110000645', 42: '5110000646', 43: '5110000647', 44: '5110000648', 45: '5110000649', 46: '5110000650' }, code: '', price: 164.25, active: true },
+    { id: 'sapato_elastico_33', kind: 'footwear', label: 'Sapato de couro com elástico bico plástico (nº 33)', short: 'Sapato elástico nº 33', type: 'sapato', size: 'shoe', brand: 'CONFORTO', desc: 'SAPATO COU.ELAS.BIQ.PLAST. 33 S.PU BIDENSIDADE SV62502', codes: { 33: '5110000565' }, code: '', price: 106.46, active: true },
+    { id: 'sapato_vaqueta', kind: 'footwear', label: 'Sapato de vaqueta com elástico bico composite', short: 'Sapato vaqueta', type: 'sapato', size: 'shoe', brand: 'CONFORTO', desc: 'SAPATO COU.VAQUETA ELAS. BIQ. COMPOSITE S.PU BIDENSIDADE SV62505 - SV62405', codes: { 34: '5110000610', 35: '5110000611', 36: '5110000612', 37: '5110000613', 38: '5110000614', 39: '5110000615', 40: '5110000616', 41: '5110000617', 42: '5110000618', 43: '5110000619', 44: '5110000620', 45: '5110000621', 46: '5110000622' }, code: '', price: 119.63, active: true },
     // uniformes: código SAP por tamanho (lista de códigos SAP de 2026). access: all = todos · coord = só coordenadores · off = cadastrado, não liberado
     { id: 'camiseta_pcd', kind: 'uniform', label: 'Camiseta azul operador PCD', short: 'Camiseta azul PCD', size: 'shirt', color: '#1F4FA3', codes: { P: '5110000768', M: '5110000767', G: '5110000765', GG: '5110000766', XG: '5110003641', EG: '5110003642' }, code: '', price: 21.54, kitQty: 3, access: 'all', active: true },
     { id: 'camiseta', kind: 'uniform', label: 'Camiseta azul operador AL', short: 'Camiseta azul AL', size: 'shirt', color: '#2A5CB8', codes: { PP: '5110003764', P: '5110000027', M: '5110000028', G: '5110000751', GG: '5110000752', XG: '5110000753', EG: '5110003693' }, code: '', price: 19.38, kitQty: 3, access: 'all', active: true },
@@ -41,6 +43,8 @@ export function applyCatalog(cat) {
 applyCatalog(DEFAULT_CATALOG);
 // código do item no tamanho da pessoa (uniformes têm um código SAP por tamanho)
 export const codeFor = (it, size) => (it && ((size && it.codes?.[String(size)]) || it.code)) || '';
+// o item tem este número/tamanho? (itens com código por tamanho só têm os tamanhos com código, mais os extras sem código)
+export const hasSize = (it, size) => !it?.codes || !Object.keys(it.codes).length || !!it.codes[String(size)] || (it.extraSizes || []).includes(String(size));
 export const ACCESS_LABEL = { all: 'Liberado para todos', coord: 'Só coordenadores', off: 'Cadastrado, não liberado' };
 export const isCoordinator = (u) => !!u && (u.role === 'admin' || u.coordinator === true);
 // peças de uniforme que a pessoa pode pedir (liberadas para todos ou, as de coordenação, para coordenadores)
@@ -119,7 +123,7 @@ export const SHIFTS = ['1º Turno', '2º Turno', '3º Turno', 'Administrativo'];
 export const MANAGERS_INBOX = 'role:manager';
 export const BUYERS_INBOX = 'role:buyer';
 export const DEFAULT_SETTINGS = {
-  footwearIntervalMonths: 6, maxPhotos: 4, maxQtyPerPiece: 3, slaAdmDays: 2, slaBuyerDays: 3, slaSapDays: 5,
+  footwearIntervalMonths: 6, maxPhotos: 4, maxQtyPerPiece: 3, maxShirtsPerRequest: 2, maxPantsPerRequest: 1, slaAdmDays: 2, slaBuyerDays: 3, slaSapDays: 5,
   plantName: 'Planta Curitiba', appealsAllowed: 1, uniformShipmentDays: 90,
 };
 
@@ -273,9 +277,9 @@ export function guessModel(text) {
   if (!t) return null;
   const direct = FOOTWEAR.find((f) => f.id === t); if (direct) return direct.id;
   const bota = t.includes('bota'), amarrar = t.includes('amarr') || t.includes('especial'), anti = t.includes('anti');
-  if (amarrar) return bota ? 'bota_amarrar_especial' : 'sapato_amarrar_especial';
-  if (bota) return anti ? 'bota_antiestatica' : 'bota_comum';
-  if (t.includes('sapato') || t.includes('calcado')) return anti ? 'sapato_antiestatico' : 'sapato_comum';
+  if (t.includes('botina')) return amarrar ? 'botina_amarrar' : 'botina_elastico';
+  if (bota) return 'bota_estival';
+  if (t.includes('sapato') || t.includes('calcado')) return anti ? 'sapato_antiestatico' : t.includes('vaqueta') ? 'sapato_vaqueta' : t.includes('cadar') ? 'sapato_cadarco' : 'sapato_vaqueta';
   return null;
 }
 export const itemsLabel = (r) => (r.items || []).map((i) => (i.piece === 'footwear' ? `${footwearById(i.model)?.short || 'Calçado'} nº ${sizeLabel(i.size, i.sizeNote)}` : `${i.qty}× ${PIECES[i.piece] || i.label || 'Peça'}${i.size ? ` ${sizeLabel(i.size, i.sizeNote)}` : ''}`)).join(' · ');
@@ -378,7 +382,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
     const sz = target.sizes || {};
     let items;
     if (kind === 'uniform') { const it = itemById(model) && itemById(model).kind === 'uniform' ? itemById(model) : (UNIFORMS.find((x) => x.size === 'shirt') || UNIFORMS[0] || { id: 'camiseta', label: 'Camiseta', size: 'shirt', price: 0 }); items = [{ piece: it.id, label: it.label, size: it.size === 'none' ? null : sz[it.size] || null, qty: 1, sapItem: null, unitPrice: it.price || 0, itemCode: codeFor(it, it.size === 'none' ? null : sz[it.size]) }]; }
-    else { const m = footwearById(model) || footwearById(target.footwearModel) || FOOTWEAR[0]; items = [{ piece: 'footwear', model: m.id, label: m.label, size: sz.shoe || null, sizeNote: sz.shoeNote || '', qty: 1, sapItem: null, unitPrice: m.price || 0, itemCode: m.code || '' }]; }
+    else { const m = footwearById(model) || footwearById(target.footwearModel) || FOOTWEAR[0]; items = [{ piece: 'footwear', model: m.id, label: m.label, size: sz.shoe || null, sizeNote: sz.shoeNote || '', qty: 1, sapItem: null, unitPrice: m.price || 0, itemCode: codeFor(m, sz.shoe) }]; }
     const r = {
       id: randomId(10), code: `HIST-${randomId(2).toUpperCase()}`, kind: kind === 'uniform' ? 'uniform' : 'footwear', userId: target.id, userName: target.name, matricula: target.matricula,
       sector: target.sector || '', shift: target.shift || '', workTeam: target.workTeam || '', teamId: target.ownerId || null, teamName: target.ownerName || '', requestedBy: user.id, requestedByName: user.name,
@@ -492,7 +496,8 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         extraordinary = !el.eligible;
         if (extraordinary) extraReason = `Troca antes do prazo: próxima troca normal em ${fmtD(el.nextAt)}`;
         if (model.active === false) throw new AppError('Este modelo saiu do catálogo. Escolha outro.');
-        items = [{ piece: 'footwear', model: model.id, label: model.label, size: sz.shoe, sizeNote: sz.shoeNote || '', qty: 1, sapItem: null, unitPrice: model.price || 0, itemCode: model.code || '' }];
+        if (sz.shoe !== SPECIAL && !hasSize(model, sz.shoe)) throw new AppError(`${model.label} não tem o nº ${sz.shoe} no contrato. Escolha outro modelo.`);
+        items = [{ piece: 'footwear', model: model.id, label: model.label, size: sz.shoe, sizeNote: sz.shoeNote || '', qty: 1, sapItem: null, unitPrice: model.price || 0, itemCode: codeFor(model, sz.shoe), brand: model.brand || '' }];
         if (model.special) {
           const sp = p.special || {};
           if (sp.mode === 'photo') { if (!sp.photo) throw new AppError('Anexe a foto do botton de calçado especial ou do laudo médico.'); special = { mode: 'photo' }; }
@@ -513,6 +518,9 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
           items.push({ piece: it.id, label: it.label, size: key ? sz[key] : null, sizeNote: key ? sz[`${key}Note`] || '' : '', qty: q, sapItem: null, unitPrice: it.price || 0, itemCode: codeFor(it, key ? sz[key] : null) });
         }
         if (!items.length) throw new AppError('Escolha a quantidade de pelo menos uma peça.');
+        const tot = (k) => items.filter((x) => itemById(x.piece)?.size === k).reduce((a, x) => a + x.qty, 0);
+        if (tot('shirt') > s.maxShirtsPerRequest) throw new AppError(`No máximo ${s.maxShirtsPerRequest} camiseta${s.maxShirtsPerRequest === 1 ? '' : 's'} por pedido.`);
+        if (tot('pants') > s.maxPantsPerRequest) throw new AppError(`No máximo ${s.maxPantsPerRequest} calça${s.maxPantsPerRequest === 1 ? '' : 's'} por pedido.`);
         extraordinary = true; extraReason = 'Uniforme: todo pedido é extraordinário';
       }
       const r = {
@@ -729,9 +737,9 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       const price = p.price === '' || p.price == null ? 0 : Number(String(p.price).replace(',', '.'));
       if (!(price >= 0 && price < 100000)) throw new AppError('Preço inválido.');
       const size = kind === 'footwear' ? 'shoe' : (['shirt', 'pants', 'none'].includes(p.size) ? p.size : 'shirt');
-      const sizeList = size === 'shirt' ? SHIRT_SIZES : size === 'pants' ? PANTS_SIZES : [];
+      const sizeList = size === 'shirt' ? SHIRT_SIZES : size === 'pants' ? PANTS_SIZES : size === 'shoe' ? SHOE_SIZES : [];
       const codes = {};
-      if (kind === 'uniform') for (const [k, v] of Object.entries(p.codes || {})) {
+      for (const [k, v] of Object.entries(p.codes || {})) {
         const c2 = String(v || '').trim(); if (!c2 || !sizeList.includes(k)) continue;
         if (!/^[A-Za-z0-9.-]{3,20}$/.test(c2)) throw new AppError(`Código do tamanho ${k} inválido: use de 3 a 20 letras ou números.`);
         codes[k] = c2;
@@ -745,8 +753,8 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       else if (it.kind !== kind) throw new AppError('Não é possível mudar um item de calçado para uniforme. Crie um item novo.');
       const before = { ...it };
       Object.assign(it, {
-        label, short: String(p.short || '').trim().slice(0, 40) || label, code, price: Math.round(price * 100) / 100, size, active: p.active !== false, updatedAt: now(), updatedByName: user.name,
-        ...(kind === 'footwear' ? { type: p.type === 'bota' ? 'bota' : 'sapato', special: !!p.special } : { codes, access: ['all', 'coord', 'off'].includes(p.access) ? p.access : (it.access || 'all'), color: /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : (it.color || '#5B6472'), kitQty: Math.max(0, Math.min(10, Math.round(Number(p.kitQty ?? it.kitQty ?? 0)) || 0)) }),
+        label, short: String(p.short || '').trim().slice(0, 40) || label, code, codes, brand: String(p.brand ?? it.brand ?? '').trim().slice(0, 40), desc: String(p.desc ?? it.desc ?? '').trim().slice(0, 200), price: Math.round(price * 100) / 100, size, active: p.active !== false, updatedAt: now(), updatedByName: user.name,
+        ...(kind === 'footwear' ? { type: p.type === 'bota' ? 'bota' : 'sapato', special: !!p.special } : { access: ['all', 'coord', 'off'].includes(p.access) ? p.access : (it.access || 'all'), color: /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : (it.color || '#5B6472'), kitQty: Math.max(0, Math.min(10, Math.round(Number(p.kitQty ?? it.kitQty ?? 0)) || 0)) }),
       });
       saveCatalog({ items, contract: c.contract });
       const priceNote = !created && before.price !== it.price ? ` · preço ${before.price ?? 0} → ${it.price}` : '';
@@ -1043,7 +1051,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       const num = (k, min, max) => { if (p[k] === undefined || p[k] === '') return cur[k]; const v = Number(p[k]); if (!(v >= min && v <= max)) throw new AppError(`Valor fora do limite (${min} a ${max}).`); return v; };
       const next = {
         id: 'main',
-        footwearIntervalMonths: num('footwearIntervalMonths', 1, 36), maxPhotos: num('maxPhotos', 1, 6), maxQtyPerPiece: num('maxQtyPerPiece', 1, 10),
+        footwearIntervalMonths: num('footwearIntervalMonths', 1, 36), maxPhotos: num('maxPhotos', 1, 6), maxQtyPerPiece: num('maxQtyPerPiece', 1, 10), maxShirtsPerRequest: num('maxShirtsPerRequest', 1, 10), maxPantsPerRequest: num('maxPantsPerRequest', 1, 10),
         slaAdmDays: num('slaAdmDays', 1, 30), slaBuyerDays: num('slaBuyerDays', 1, 30), slaSapDays: num('slaSapDays', 1, 60), appealsAllowed: num('appealsAllowed', 0, 3), uniformShipmentDays: num('uniformShipmentDays', 1, 365),
         plantName: String(p.plantName ?? cur.plantName).slice(0, 60),
       };
@@ -1128,13 +1136,13 @@ export async function seedDemo(repo, nowTs = Date.now()) {
   const adm2 = await mk({ name: 'Simone Prado', matricula: '3002', role: 'admin', sector: 'Produção', shift: '2º Turno', ownerId: gestor.id, ownerRole: 'manager', ownerName: gestor.name }, pwAdm);
   const buyer = await mk({ name: 'Renata Lopes', matricula: '4001', role: 'buyer', sector: 'Suprimentos', shift: 'Administrativo', ownerId: gestor.id, ownerRole: 'manager', ownerName: gestor.name }, await hashPassword('compra123'));
   const people = [
-    ['Ana Beatriz Souza', 'Refrigeradores · L1', 0, '36', 'P', '38', 'sapato_antiestatico'], ['Bruno Henrique Lima', 'Refrigeradores · L1', 0, '42', 'G', '44', 'bota_comum'],
-    ['Carlos Eduardo Pinto', 'Refrigeradores · L2', 0, '41', 'GG', '46', 'sapato_comum'], ['Daniela Ferreira', 'Lavadoras · L3', 0, '37', 'M', '40', 'sapato_antiestatico'],
-    ['Eduardo Martins', 'Lavadoras · L3', 1, '43', 'XG', '48', 'bota_antiestatica'], ['Fernanda Alves', 'Fogões · L4', 1, '35', 'P', '36', 'sapato_comum'],
-    ['Gabriel Oliveira', 'Fogões · L4', 1, '44', 'G', '44', 'bota_amarrar_especial'], ['Helena Costa', 'Inspeção Final', 1, '38', 'M', '40', 'sapato_antiestatico'],
-    ['Igor Nascimento', 'Logística', 2, '40', 'G', '42', 'bota_comum'], ['Juliana Ribeiro', 'Logística', 2, '36', 'P', '38', 'sapato_comum'],
-    ['Lucas Cardoso', 'Lavadoras · L3', 0, '39', 'M', '42', 'sapato_antiestatico'], ['Mariana Teixeira', 'Inspeção Final', 1, '37', SPECIAL, '40', 'sapato_comum'],
-    ['Otávio Barbosa', 'Fogões · L4', 2, '45', 'XGG', '54', 'bota_comum'], ['Priscila Andrade', 'Refrigeradores · L2', 0, '38', 'M', '40', 'sapato_amarrar_especial'],
+    ['Ana Beatriz Souza', 'Refrigeradores · L1', 0, '36', 'P', '38', 'sapato_antiestatico'], ['Bruno Henrique Lima', 'Refrigeradores · L1', 0, '42', 'G', '44', 'botina_elastico'],
+    ['Carlos Eduardo Pinto', 'Refrigeradores · L2', 0, '41', 'GG', '46', 'sapato_vaqueta'], ['Daniela Ferreira', 'Lavadoras · L3', 0, '37', 'M', '40', 'sapato_antiestatico'],
+    ['Eduardo Martins', 'Lavadoras · L3', 1, '43', 'XG', '48', 'bota_estival'], ['Fernanda Alves', 'Fogões · L4', 1, '35', 'P', '36', 'sapato_vaqueta'],
+    ['Gabriel Oliveira', 'Fogões · L4', 1, '44', 'G', '44', 'botina_elastico'], ['Helena Costa', 'Inspeção Final', 1, '38', 'M', '40', 'sapato_antiestatico'],
+    ['Igor Nascimento', 'Logística', 2, '40', 'G', '42', 'botina_elastico'], ['Juliana Ribeiro', 'Logística', 2, '36', 'P', '38', 'sapato_vaqueta'],
+    ['Lucas Cardoso', 'Lavadoras · L3', 0, '39', 'M', '42', 'sapato_antiestatico'], ['Mariana Teixeira', 'Inspeção Final', 1, '37', SPECIAL, '40', 'sapato_vaqueta'],
+    ['Otávio Barbosa', 'Fogões · L4', 2, '45', 'XGG', '54', 'botina_elastico'], ['Priscila Andrade', 'Refrigeradores · L2', 0, '38', 'M', '40', 'sapato_cadarco'],
   ];
   const owners = [adm1, adm2, gestor];
   const shifts = ['1º Turno', '2º Turno', '3º Turno'];
@@ -1162,7 +1170,7 @@ export async function seedDemo(repo, nowTs = Date.now()) {
     const o = owners.find((x) => x.id === u.ownerId) || gestor;
     const sz = u.sizes;
     const items = kind === 'footwear'
-      ? [{ piece: 'footwear', model: model || u.footwearModel, label: footwearById(model || u.footwearModel).label, size: sz.shoe, sizeNote: '', qty: 1, sapItem: null, unitPrice: footwearById(model || u.footwearModel).price, itemCode: footwearById(model || u.footwearModel).code }]
+      ? [{ piece: 'footwear', model: model || u.footwearModel, label: footwearById(model || u.footwearModel).label, size: sz.shoe, sizeNote: '', qty: 1, sapItem: null, unitPrice: footwearById(model || u.footwearModel).price, itemCode: codeFor(footwearById(model || u.footwearModel), sz.shoe) }]
       : Object.entries(qty || { calca: 1 }).map(([piece, q]) => { const it = itemById(piece); return { piece, label: it.label, size: it.size === 'pants' ? sz.pants : sz.shirt, sizeNote: it.size === 'pants' ? '' : sz.shirtNote || '', qty: q, sapItem: null, unitPrice: it.price, itemCode: codeFor(it, it.size === 'pants' ? sz.pants : sz.shirt) }; });
     const r = {
       id: randomId(10), code: `CU-${year}-${String(counter).padStart(4, '0')}`, kind, userId: u.id, userName: u.name, matricula: u.matricula, sector: u.sector, shift: u.shift,

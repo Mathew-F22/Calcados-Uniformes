@@ -1,5 +1,5 @@
 // Service worker: app em cache para abrir rápido; dados sempre pelo Firebase.
-const CACHE = 'epi-v8';
+const CACHE = 'epi-v9';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/ui.js', 'js/api.js', 'js/fb-api.js', 'js/photos.js', 'js/firebase-config.js', 'js/core/service.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
