@@ -100,10 +100,10 @@ export const DECLARATION_TEXT =
   'Estou ciente de que a Segurança do Trabalho pode pedir o laudo novamente a qualquer momento, de que esta declaração fica registrada com meu nome, matrícula, data e hora, e de que uma declaração falsa está sujeita às medidas previstas no Código de Conduta da empresa.';
 
 // Termos assinados na confirmação de dados para a remessa de uniformes (versão registrada em cada assinatura)
-export const TERMS_VERSION = 1;
+export const TERMS_VERSION = 2;
 export const TERM_LOCK_TITLE = 'Termo de ciência · confirmação de tamanhos para a remessa de uniformes';
 export const TERM_LOCK_TEXT = [
-  'Declaro que conferi pessoalmente os tamanhos de camiseta, calça e calçado de segurança registrados neste cadastro e que eles correspondem às medidas que uso no trabalho. Estou ciente e de acordo com o seguinte:',
+  'Declaro que conferi pessoalmente os tamanhos de camiseta e calça registrados neste cadastro e que eles correspondem às medidas que uso no trabalho. Estou ciente e de acordo com o seguinte:',
   '1. Esta confirmação é a base do pedido de compra da remessa de uniformes indicada acima. As peças serão compradas, separadas e entregues exatamente nos tamanhos aqui confirmados.',
   '2. Depois de confirmar, não poderei solicitar troca de tamanho, troca de peça nem novo uniforme referente a esta remessa, salvo defeito de fabricação constatado no ato da entrega ou alteração justificada e autorizada pela gestão de EPI.',
   '3. Uma divergência causada por informação incorreta prestada por mim não gera direito a reposição antecipada. O próximo pedido segue o calendário normal de remessas.',
@@ -111,7 +111,7 @@ export const TERM_LOCK_TEXT = [
 ];
 export const TERM_DATA_TITLE = 'Declaração de veracidade e exatidão dos dados';
 export const TERM_DATA_TEXT = [
-  'Declaro, para todos os fins, que as informações apresentadas neste cadastro (nome, matrícula, linha, turno, time, modelo de calçado e tamanhos) são verdadeiras, completas e foram prestadas de forma clara e inequívoca, sem rasuras, abreviações ambíguas ou margem para outra interpretação.',
+  'Declaro, para todos os fins, que as informações apresentadas neste cadastro (nome, matrícula, linha, turno, time e tamanhos de uniforme) são verdadeiras, completas e foram prestadas de forma clara e inequívoca, sem rasuras, abreviações ambíguas ou margem para outra interpretação.',
   'Reconheço que esta declaração, assinada eletronicamente, fica registrada com a data, a hora, o nome de quem coletou os dados e a minha assinatura, que vale como documento assinado para fins de controle interno e que pode ser apresentada em auditorias de Segurança do Trabalho e de Compras.',
 ];
 
@@ -126,7 +126,7 @@ export const SHIFTS = ['1º Turno', '2º Turno', '3º Turno', 'Administrativo'];
 export const MANAGERS_INBOX = 'role:manager';
 export const BUYERS_INBOX = 'role:buyer';
 export const DEFAULT_SETTINGS = {
-  footwearIntervalMonths: 6, maxPhotos: 4, maxQtyPerPiece: 3, maxShirtsPerRequest: 2, maxPantsPerRequest: 1, slaAdmDays: 2, slaBuyerDays: 3, slaSapDays: 5,
+  footwearIntervalMonths: 6, maxPhotos: 4, maxQtyPerPiece: 3, maxShirtsPerRequest: 3, maxPantsPerRequest: 2, slaAdmDays: 2, slaBuyerDays: 3, slaSapDays: 5,
   plantName: 'Planta Curitiba', appealsAllowed: 1, uniformShipmentDays: 90,
 };
 
@@ -523,8 +523,8 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         }
         if (!items.length) throw new AppError('Escolha a quantidade de pelo menos uma peça.');
         const tot = (k) => items.filter((x) => itemById(x.piece)?.size === k).reduce((a, x) => a + x.qty, 0);
-        if (tot('shirt') > s.maxShirtsPerRequest) throw new AppError(`No máximo ${s.maxShirtsPerRequest} camiseta${s.maxShirtsPerRequest === 1 ? '' : 's'} por pedido.`);
-        if (tot('pants') > s.maxPantsPerRequest) throw new AppError(`No máximo ${s.maxPantsPerRequest} calça${s.maxPantsPerRequest === 1 ? '' : 's'} por pedido.`);
+        if (tot('shirt') > s.maxShirtsPerRequest) throw new AppError(`No máximo ${s.maxShirtsPerRequest} camiseta${s.maxShirtsPerRequest === 1 ? '' : 's'} por colaborador.`);
+        if (tot('pants') > s.maxPantsPerRequest) throw new AppError(`No máximo ${s.maxPantsPerRequest} calça${s.maxPantsPerRequest === 1 ? '' : 's'} por colaborador.`);
         extraordinary = true; extraReason = 'Uniforme: todo pedido é extraordinário';
       }
       const r = {
@@ -880,12 +880,15 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       if (p.footwearModel !== undefined) { if (p.footwearModel && !footwearById(p.footwearModel)) throw new AppError('Modelo de calçado inválido.'); target.footwearModel = p.footwearModel || null; }
       if (p.workTeam !== undefined) target.workTeam = String(p.workTeam || '').trim().slice(0, 60);
       if (c) {
-        const miss = [!after.shoe && 'nº do calçado', !after.shirt && 'camiseta', !after.pants && 'calça', !target.footwearModel && 'modelo de calçado', !target.workTeam && 'time'].filter(Boolean);
+        const miss = [!after.shirt && 'camiseta', !after.pants && 'calça', !target.workTeam && 'time'].filter(Boolean);
         if (miss.length) throw new AppError(`Preencha antes de assinar: ${miss.join(', ')}.`);
         if (!p.acceptLock || !p.acceptData) throw new AppError('Leia e aceite as duas declarações antes de assinar.');
         var kit = {};
         for (const it of uniformsFor(target)) { const q = Math.round(Number(p.kit?.[it.id] || 0)); if (q < 0 || q > 10) throw new AppError(`Quantidade de ${it.label.toLowerCase()} deve ser de 0 a 10.`); if (q) kit[it.id] = q; }
         if (!Object.keys(kit).length) throw new AppError('Informe as peças de uniforme que você usa nesta remessa.');
+        const st = settings(), kitTot = (k) => Object.entries(kit).filter(([id]) => itemById(id)?.size === k).reduce((a, [, q]) => a + q, 0);
+        if (kitTot('shirt') > st.maxShirtsPerRequest) throw new AppError(`No máximo ${st.maxShirtsPerRequest} camiseta${st.maxShirtsPerRequest === 1 ? '' : 's'} por colaborador na remessa.`);
+        if (kitTot('pants') > st.maxPantsPerRequest) throw new AppError(`No máximo ${st.maxPantsPerRequest} calça${st.maxPantsPerRequest === 1 ? '' : 's'} por colaborador na remessa.`);
         const sig = String(p.signature || '');
         if (!/^data:image\/(png|jpeg|svg\+xml)[;,]/.test(sig) || sig.length < 200) throw new AppError('Falta a assinatura do colaborador.');
         if (sig.length > 200000) throw new AppError('A assinatura ficou grande demais. Limpe e assine de novo.');
