@@ -249,7 +249,7 @@ function flowBar(r) {
     return `<div class="flow six">${FLOW.map((l, i) => (i < at ? `<div class="on"><i></i>${l}</div>` : i === at ? `<div class="bad"><i></i>${label}</div>` : '<div><i></i></div>')).join('')}</div>`;
   }
   const idx = FLOW_IDX[r.status] ?? 0;
-  return `<div class="flow six">${FLOW.map((l, i) => `<div class="${i <= idx ? 'on' : ''}"><i></i>${l}</div>`).join('')}</div>`;
+  return `<div class="flow six">${FLOW.map((l, i) => `<div class="${i <= idx ? 'on' : ''}"><i></i>${l}</div>`).join('')}</div><div class="flow-now">Etapa ${idx + 1} de ${FLOW.length} · <b>${FLOW[idx]}</b></div>`;
 }
 function requestRow(r, { showUser = false, thumb = false } = {}) {
   const lead = thumb && r.photoIds?.length ? `<img class="thumb" data-thumb="${r.photoIds[0]}" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">` : kindIcon(r);
@@ -527,10 +527,10 @@ const VIEWS = {
         <section class="card">
           <div class="card-head"><h3>Tempo médio por etapa</h3><span class="sub">últimos 180 dias</span></div>
           <dl class="kv">
-            <dt>Pedido → requisição (ADM)</dt><dd>${st.adm == null ? '—' : `${fmt.n1(st.adm)} dias`}</dd>
-            <dt>Requisição → decisão do comprador</dt><dd>${st.buyer == null ? '—' : `${fmt.n1(st.buyer)} dias`}</dd>
-            <dt>Aprovação → pedido SAP</dt><dd>${st.sap == null ? '—' : `${fmt.n1(st.sap)} dias`}</dd>
-            <dt>Pedido → retirada (total)</dt><dd>${st.total == null ? '—' : `${fmt.n1(st.total)} dias`}</dd>
+            <dt>Pedido → requisição (ADM)</dt><dd>${st.adm == null ? '—' : `${fmt.n1(st.adm)} ${st.adm === 1 ? 'dia' : 'dias'}`}</dd>
+            <dt>Requisição → decisão do comprador</dt><dd>${st.buyer == null ? '—' : `${fmt.n1(st.buyer)} ${st.buyer === 1 ? 'dia' : 'dias'}`}</dd>
+            <dt>Aprovação → pedido SAP</dt><dd>${st.sap == null ? '—' : `${fmt.n1(st.sap)} ${st.sap === 1 ? 'dia' : 'dias'}`}</dd>
+            <dt>Pedido → retirada (total)</dt><dd>${st.total == null ? '—' : `${fmt.n1(st.total)} ${st.total === 1 ? 'dia' : 'dias'}`}</dd>
             <dt>Aprovação pelo comprador</dt><dd>${st.approvalRate == null ? '—' : fmt.pct(st.approvalRate)}</dd>
             <dt>Pedidos extraordinários</dt><dd>${st.extraordinaryShare == null ? '—' : fmt.pct(st.extraordinaryShare)}</dd>
           </dl>
@@ -541,7 +541,7 @@ const VIEWS = {
         </section>
         <section class="card">
           <div class="card-head"><h3>Mudanças de tamanho</h3><button class="btn btn-plain btn-sm right" data-go="tamanhos">Relação</button></div>
-          ${changes.length ? `<div class="list" style="box-shadow:none;margin:0 -16px">${changes.map((c) => `<button class="row" data-action="openUser" data-id="${c.userId}"><div class="grow"><div class="t1">${esc(c.userName)}</div><div class="t2" style="white-space:normal">${esc(c.diff.join(' · '))}</div></div><div class="end"><span class="small muted">${fmt.rel(c.at)}</span></div></button>`).join('')}</div>` : empty('ruler', 'Sem mudanças', 'Quando alguém alterar um tamanho, aparece aqui e nos avisos.')}
+          ${changes.length ? `<div class="list" style="box-shadow:none;margin:0 -16px">${changes.map((c) => `<button class="row" data-action="openUser" data-id="${c.userId}"><div class="grow"><div class="t1">${esc(c.userName)}</div><div class="t2" style="white-space:normal">${esc(c.diff.join(' · ') || 'cadastro atualizado')}</div></div><div class="end"><span class="small muted">${fmt.rel(c.at)}</span></div></button>`).join('')}</div>` : empty('ruler', 'Sem mudanças', 'Quando alguém alterar um tamanho, aparece aqui e nos avisos.')}
         </section>
       </div>`,
       mount(root) { bindChart(root, chart); },
@@ -715,7 +715,7 @@ const VIEWS = {
         row('c-blue', 'printer', 'Relatório + lista de assinaturas', 'Os dois documentos complementares da remessa, juntos', `data-action="printShipmentDocs" data-id="${camp.id}"`),
         row('c-indigo', 'clipboard', 'Relatório de remessa de uniformes', 'Peças, tamanhos, código do item, pessoas, preço e total', `data-action="printShipmentReport" data-id="${camp.id}"`),
         row('c-purple', 'pen', 'Lista de assinaturas', 'Por time, com tamanhos, peças e assinatura de cada um', `data-action="printSignatures" data-id="${camp.id}"`),
-        row('c-teal', 'scissors', 'Etiquetas para recortar', 'Calçado separado, uniforme junto, com código do item e nº do pedido', `data-action="lblCamp" data-id="${camp.id}"`),
+        row('c-teal', 'scissors', 'Etiquetas para recortar', 'Uniforme de cada pessoa junto, com código do item e nº do pedido', `data-action="lblCamp" data-id="${camp.id}"`),
       ]));
     }
     if (isManager() || isBuyer()) groups.push(group('Compras', [
@@ -749,9 +749,9 @@ const VIEWS = {
     const rows = st.people.map((u) => ({ ...u, _conf: st.byUser.get(u.id) || null }));
     const groups = groupRows(rows, G);
     const sz = (u, k) => { const v = (u._conf?.sizes || u.sizes || {})[k]; return v ? esc(v === SPECIAL ? 'Esp.' : v) : '<span class="pill pending_adm">—</span>'; };
-    const tr = (u) => `<tr ${u._conf ? `data-action="viewConfirmation" data-id="${u._conf.id}"` : ''}><td><b>${esc(u.name)}</b></td><td>${esc(u.matricula)}</td><td>${esc((u._conf?.workTeam ?? u.workTeam) || '—')}</td><td>${esc(u.shift || '—')}</td>
-      <td class="r">${sz(u, 'shoe')}</td><td class="r">${sz(u, 'shirt')}</td><td class="r">${sz(u, 'pants')}</td>
-      <td>${u._conf ? `<span class="pill delivered">Assinado ${fmt.date(u._conf.at)}</span>${u._conf.mode === 'census' ? ' <span class="small muted">recenseador</span>' : ''}` : c.status !== 'open' ? '<span class="pill cancelled">Não assinou</span>' : daysLeft < 0 ? '<span class="pill declined">Atrasado</span>' : '<span class="pill pending_adm">Pendente</span>'}</td>
+    const tr = (u) => `<tr ${u._conf ? `data-action="viewConfirmation" data-id="${u._conf.id}"` : ''}><td><b>${esc(u.name)}</b><div class="small muted">${esc(u.matricula)}</div></td><td>${esc((u._conf?.workTeam ?? u.workTeam) || '—')}</td><td>${esc(u.shift || '—')}</td>
+      <td class="r">${sz(u, 'shirt')}</td><td class="r">${sz(u, 'pants')}</td>
+      <td>${u._conf ? `<span class="pill delivered">Assinado ${fmt.date(u._conf.at)}</span>${u._conf.mode === 'census' ? '<div class="small muted">pelo recenseador</div>' : ''}` : c.status !== 'open' ? '<span class="pill cancelled">Não assinou</span>' : daysLeft < 0 ? '<span class="pill declined">Atrasado</span>' : '<span class="pill pending_adm">Pendente</span>'}</td>
       <td class="r">${u._conf ? `<button class="btn btn-sm btn-plain" data-action="viewConfirmation" data-id="${u._conf.id}">Ver</button>` : c.status === 'open' ? `<button class="btn btn-sm btn-tint" data-action="censusStart" data-id="${u.id}" data-camp="${c.id}">${icon('clipboard')}Recensear</button>` : ''}</td></tr>`;
     const canClose = c.status === 'open' && (isManager() || c.teamId === S.data.user.id);
     return {
@@ -761,7 +761,7 @@ const VIEWS = {
       html: `
         ${camps.length > 1 ? `<div class="chip-row">${camps.slice(0, 8).map((x) => `<button class="chip" data-action="campSel" data-v="${x.id}" aria-pressed="${x.id === c.id}">${esc(x.title)}${x.status === 'open' ? '' : ' · encerrada'}</button>`).join('')}</div>` : ''}
         <section class="card stack">
-          <div class="card-head"><h3>${esc(c.title)}</h3><span class="pill neutral">${esc(c.code || '')}</span>${c.status === 'open' ? '<span class="pill ready">Aberta</span>' : '<span class="pill cancelled">Encerrada</span>'}<span class="sub right">${esc(c.teamName)} · aberta por ${esc(c.byName)} em ${fmt.dateY(c.createdAt)}</span></div>
+          <div class="card-head"><h3>${esc(c.title)}</h3><span class="pill neutral">${esc(c.code || '')}</span>${c.status === 'open' ? '<span class="pill ready">Aberta</span>' : '<span class="pill cancelled">Encerrada</span>'}<span class="sub right">${esc(c.teamName)} · aberta por ${esc(c.byName)} em ${fmt.dateY(c.createdAt)}</span>${isManager() || c.teamId === S.data.user.id ? `<button class="btn btn-sm btn-plain danger-t" data-action="deleteCampaign" data-id="${c.id}" title="Apagar esta remessa">${icon('trash')}Apagar</button>` : ''}</div>
           ${c.note ? `<div class="quote">${esc(c.note)}</div>` : ''}
           <div class="grid grid-4" style="gap:10px">
             <div class="kpi"><span class="k-label">Assinaram</span><span class="k-value">${st.signed}<small style="font-size:15px;color:var(--fg-3)"> de ${st.total}</small></span><span class="k-foot">${st.total ? fmt.pct(st.signed / st.total) : '—'}</span></div>
@@ -773,8 +773,8 @@ const VIEWS = {
         ${journey(c, st, canClose)}
         ${reportCard(c)}
         <div class="flex between" style="flex-wrap:wrap;gap:10px"><div class="segmented">${[['team', 'Time'], ['adm', 'Administrador'], ['shift', 'Turno'], ['none', 'Sem grupo']].map(([k, l]) => `<button data-action="campGroup" data-v="${k}" aria-pressed="${G === k}">${l}</button>`).join('')}</div></div>
-        <div class="table-wrap"><table class="data"><thead><tr><th>Nome</th><th>Matrícula</th><th>Time</th><th>Turno</th><th class="r">Calçado</th><th class="r">Camiseta</th><th class="r">Calça</th><th>Situação</th><th></th></tr></thead>
-          ${groups.map((g) => `<tbody>${g.title ? `<tr class="group-row"><td colspan="9"><b>${esc(g.title)}</b> <span class="muted small">· ${g.list.filter((u) => u._conf).length} de ${g.list.length} assinaram</span></td></tr>` : ''}${g.list.map(tr).join('')}</tbody>`).join('')}</table></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th>Colaborador</th><th>Time</th><th>Turno</th><th class="r">Camiseta</th><th class="r">Calça</th><th>Situação</th><th></th></tr></thead>
+          ${groups.map((g) => `<tbody>${g.title ? `<tr class="group-row"><td colspan="7"><b>${esc(g.title)}</b> <span class="muted small">· ${g.list.filter((u) => u._conf).length} de ${g.list.length} assinaram</span></td></tr>` : ''}${g.list.map(tr).join('')}</tbody>`).join('')}</table></div>
         ${rows.length ? '' : empty('people', 'Ninguém nesta campanha', '')}
         ${shipmentCard(ship)}`,
     };
@@ -1045,7 +1045,7 @@ const VIEWS = {
         </section>
         <section class="card stack">
           <div class="card-head"><h3>Pedidos</h3></div>
-          <div class="grid grid-2" style="gap:12px">${f('maxPhotos', 'Fotos por pedido (máx.)')}${f('maxQtyPerPiece', 'Peças de uniforme por item')}${f('maxShirtsPerRequest', 'Camisetas por pedido (máx.)')}${f('maxPantsPerRequest', 'Calças por pedido (máx.)')}</div>
+          <div class="grid grid-2" style="gap:12px">${f('maxPhotos', 'Fotos por pedido (máx.)')}${f('maxQtyPerPiece', 'Peças de uniforme por item')}${f('maxShirtsPerRequest', 'Camisetas por colaborador (máx.)')}${f('maxPantsPerRequest', 'Calças por colaborador (máx.)')}</div>
           ${f('plantName', 'Nome da unidade', '', '')}
         </section>
         <section class="card stack">
@@ -1094,7 +1094,7 @@ function kpiRow(items) {
 function gradeCards(reqs, label, forecast = false) {
   const foot = {}; const uni = {};
   reqs.forEach((r) => (r.items || []).forEach((i) => {
-    if (i.piece === 'footwear') { const m = i.model || 'nao_informado'; (foot[m] ||= {}); foot[m][i.size || '?'] = (foot[m][i.size || '?'] || 0) + (i.qty || 1); }
+    if (i.piece === 'footwear') { const m = i.model || 'nao_informado'; (foot[m] ||= {}); foot[m][i.size || 'sem nº'] = (foot[m][i.size || 'sem nº'] || 0) + (i.qty || 1); }
     else { const k = i.size || 'Único'; (uni[i.piece] ||= {}); uni[i.piece][k] = (uni[i.piece][k] || 0) + (i.qty || 1); }
   }));
   const sizes = [...new Set(Object.values(foot).flatMap((m) => Object.keys(m)))].sort((a, b) => Number(a) - Number(b));
@@ -1159,7 +1159,7 @@ function requestFormHTML(u, d) {
   return `<div class="grid grid-2">
     <form class="card stack" id="rf" style="gap:18px">
       <div class="notice warn">${icon('bolt')}<span>Pedidos de uniforme são sempre <b>extraordinários</b>: passam pela aprovação do ADM e do comprador.</span></div>
-      <div class="field"><span class="label">Peças (até ${s.maxShirtsPerRequest} camiseta${s.maxShirtsPerRequest === 1 ? '' : 's'} e ${s.maxPantsPerRequest} calça${s.maxPantsPerRequest === 1 ? '' : 's'} por pedido)</span>${uniformsFor(u).map(piece).join('') || '<p class="muted small" style="margin:0">Nenhuma peça de uniforme liberada para este cadastro.</p>'}
+      <div class="field"><span class="label">Peças (até ${s.maxShirtsPerRequest} camiseta${s.maxShirtsPerRequest === 1 ? '' : 's'} e ${s.maxPantsPerRequest} calça${s.maxPantsPerRequest === 1 ? '' : 's'} por colaborador)</span>${uniformsFor(u).map(piece).join('') || '<p class="muted small" style="margin:0">Nenhuma peça de uniforme liberada para este cadastro.</p>'}
         <button type="button" class="btn btn-sm btn-plain" style="justify-self:start" data-action="${u.id === S.data.user.id ? 'mySizes' : 'userSizes'}" data-id="${u.id}">${icon('ruler')}Alterar tamanhos</button></div>
       ${photos}${just}
       <div class="error-text" id="rf-err" role="alert"></div>
@@ -1187,7 +1187,7 @@ function bindRequestForm(root, u, d, done) {
     const sp = e.target.closest('[data-sp]'); if (sp) { d.specialMode = sp.dataset.sp; rerender(); return; }
     const rm = e.target.closest('[data-rm]'); if (rm) { e.preventDefault(); d.photos.splice(Number(rm.dataset.rm), 1); rerender(); return; }
     if (e.target.closest('[data-rmsp]')) { e.preventDefault(); d.specialPhoto = null; rerender(); return; }
-    const q = e.target.closest('[data-q]'); if (q) { const p = q.dataset.q; const kind = itemById(p)?.size; const cap = kind === 'shirt' ? s.maxShirtsPerRequest : kind === 'pants' ? s.maxPantsPerRequest : s.maxQtyPerPiece; const others = Object.entries(d.qty).filter(([k]) => k !== p && itemById(k)?.size === kind && (kind === 'shirt' || kind === 'pants')).reduce((a, [, v]) => a + (v || 0), 0); if (Number(q.dataset.d) > 0 && others + (d.qty[p] || 0) >= Math.min(cap, kind === 'shirt' || kind === 'pants' ? cap : s.maxQtyPerPiece)) { toast(kind === 'pants' ? `No máximo ${cap} calça${cap === 1 ? '' : 's'} por pedido.` : `No máximo ${cap} camiseta${cap === 1 ? '' : 's'} por pedido.`, 'err'); return; } d.qty[p] = Math.max(0, Math.min(s.maxQtyPerPiece, (d.qty[p] || 0) + Number(q.dataset.d))); $(`#rf-q-${p}`, root).value = d.qty[p]; }
+    const q = e.target.closest('[data-q]'); if (q) { const p = q.dataset.q; const kind = itemById(p)?.size; const cap = kind === 'shirt' ? s.maxShirtsPerRequest : kind === 'pants' ? s.maxPantsPerRequest : s.maxQtyPerPiece; const others = Object.entries(d.qty).filter(([k]) => k !== p && itemById(k)?.size === kind && (kind === 'shirt' || kind === 'pants')).reduce((a, [, v]) => a + (v || 0), 0); if (Number(q.dataset.d) > 0 && others + (d.qty[p] || 0) >= Math.min(cap, kind === 'shirt' || kind === 'pants' ? cap : s.maxQtyPerPiece)) { toast(kind === 'pants' ? `No máximo ${cap} calça${cap === 1 ? '' : 's'} por colaborador.` : `No máximo ${cap} camiseta${cap === 1 ? '' : 's'} por colaborador.`, 'err'); return; } d.qty[p] = Math.max(0, Math.min(s.maxQtyPerPiece, (d.qty[p] || 0) + Number(q.dataset.d))); $(`#rf-q-${p}`, root).value = d.qty[p]; }
   });
   $('#rf-decl', root)?.addEventListener('change', (e) => { d.declaration = e.target.checked; });
   $('#rf-file', root)?.addEventListener('change', async (e) => {
@@ -1447,19 +1447,36 @@ const ACTIONS = {
     const cols = Object.entries(R.cols).filter(([k, v]) => v && k !== 'missing').map(([k]) => k);
     const names = { shoe: 'Calçado', shirt: 'Camiseta', pants: 'Calça' };
     const order = { shoe: SHOE_SIZES, shirt: SHIRT_SIZES, pants: PANTS_SIZES };
-    const scope = isAdmin() ? `ADM ${S.data.user.name}` : R.team === 'all' ? 'Todos os ADMs' : R.team === 'direct' ? 'Direto com o gestor' : `ADM ${S.data.users.find((x) => x.id === R.team)?.name || ''}`;
-    const filters = [scope, R.shift !== 'all' ? R.shift : '', R.sector !== 'all' ? R.sector : '', R.onlyMissing ? 'só com dados faltando' : ''].filter(Boolean).join(' · ');
-    const sum = (k) => { const c = {}; rows.forEach((u) => { const v = u.sizes?.[k] || '—'; c[v] = (c[v] || 0) + 1; }); return [...order[k], SPECIAL, '—'].filter((v) => c[v]).map((v) => `<tr><td>${v === SPECIAL ? 'Especial' : v === '—' ? 'Sem cadastro' : v}</td><td>${c[v]}</td></tr>`).join(''); };
+    const scope = isAdmin() ? `Time de ${S.data.user.name}` : R.team === 'all' ? 'Todos os ADMs' : R.team === 'direct' ? 'Direto com o gestor' : `ADM ${S.data.users.find((x) => x.id === R.team)?.name || ''}`;
+    const groupLabel = { adm: 'agrupado por ADM', team: 'agrupado por time', shift: 'agrupado por turno' }[R.group] || '';
+    const ctx = [esc(scope), R.shift !== 'all' ? esc(R.shift) : '', R.sector !== 'all' ? esc(R.sector) : '', groupLabel, R.onlyMissing ? 'só quem tem dados faltando' : ''];
+    const complete = rows.filter((u) => !missingData(u).length).length;
+    const showAdm = !isAdmin() && R.group !== 'adm';
+    const showMiss = R.cols.missing;
     let n = 0;
-    const table = (list) => `<table><thead><tr><th>#</th><th>Nome</th><th>Matrícula</th><th>Linha</th><th>Turno</th><th>Time</th>${isAdmin() ? '' : '<th>Administrador</th>'}${cols.map((k) => `<th>${names[k]}</th>`).join('')}${R.cols.shoe ? '<th>Modelo</th>' : ''}${R.cols.missing ? '<th>Dados faltando</th>' : ''}</tr></thead><tbody>
-      ${list.map((u) => `<tr><td>${++n}</td><td>${esc(u.name)}</td><td>${esc(u.matricula)}</td><td>${esc(u.sector || '')}</td><td>${esc(u.shift || '')}</td><td>${esc(u.workTeam || '—')}</td>${isAdmin() ? '' : `<td>${esc(u.ownerName || '')}</td>`}${cols.map((k) => `<td><b>${esc(sizeLabel(u.sizes?.[k], u.sizes?.[`${k}Note`]))}</b></td>`).join('')}${R.cols.shoe ? `<td>${esc(footwearById(u.footwearModel)?.short || '')}</td>` : ''}${R.cols.missing ? `<td>${esc(missingData(u).join(', ') || 'completo')}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+    const table = (list) => `<table class="dt"><colgroup><col style="width:9mm"><col><col style="width:${showMiss ? 30 : 36}mm">${showAdm ? '<col style="width:28mm">' : ''}${cols.map(() => '<col style="width:20mm">').join('')}${R.cols.shoe ? '<col style="width:24mm">' : ''}${showMiss ? '<col style="width:38mm">' : ''}</colgroup>
+      <thead><tr><th class="c">#</th><th>Colaborador</th><th>Linha · turno · time</th>${showAdm ? '<th>ADM</th>' : ''}${cols.map((k) => `<th class="c">${names[k]}</th>`).join('')}${R.cols.shoe ? '<th>Modelo do calçado</th>' : ''}${showMiss ? '<th>Pendências no cadastro</th>' : ''}</tr></thead><tbody>
+      ${list.map((u) => `<tr><td class="c muted-t">${++n}</td><td>${docPerson(u.name, u.matricula)}</td><td>${docPlace(u)}</td>${showAdm ? `<td>${esc(u.ownerName || 'Direto com o gestor')}</td>` : ''}${cols.map((k) => `<td class="c">${docSize(u.sizes?.[k], u.sizes?.[`${k}Note`])}</td>`).join('')}${R.cols.shoe ? `<td>${esc(footwearById(u.footwearModel)?.short || '—')}</td>` : ''}${showMiss ? `<td>${docMiss(missingData(u))}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+    // resumo: uma faixa por peça, tamanhos lado a lado
+    const sumBlock = (k) => {
+      const c = {}; rows.forEach((u) => { const v = u.sizes?.[k] || '—'; c[v] = (c[v] || 0) + 1; });
+      const keys = [...order[k], SPECIAL, '—'].filter((v) => c[v]);
+      return `<div class="doc-block"><div class="blk-head"><b>${names[k]}</b><span>${rows.length - (c['—'] || 0)} de ${rows.length} com tamanho</span></div>
+        <table class="dt size-strip"><thead><tr>${keys.map((v) => `<th class="c">${v === SPECIAL ? 'Especial' : v === '—' ? 'Sem' : esc(v)}</th>`).join('')}<th class="c">Total</th></tr></thead>
+        <tbody><tr>${keys.map((v) => `<td class="c${v === '—' ? ' warn-t' : ''}">${c[v]}</td>`).join('')}<td class="c"><b>${rows.length}</b></td></tr></tbody></table></div>`;
+    };
     const groups = groupRows(rows, R.group);
-    const title = cols.length ? `Relação de tamanhos · ${cols.map((k) => names[k]).join(', ')}` : 'Relação de colaboradores';
-    printDoc(`<h1>${title}${R.onlyMissing ? ' · dados faltando' : ''}</h1>
-      <div class="meta"><span>Electrolux Group · ${esc(settings().plantName)} · ${esc(filters)}</span><span>Emitido em ${new Date().toLocaleString('pt-BR')} por ${esc(S.data.user.name)} · ${rows.length} colaboradores</span></div>
-      ${groups.map((g) => `${g.title ? `<h2>${esc(g.title)} · ${g.list.length}</h2>` : ''}${table(g.list)}`).join('')}
-      ${cols.length ? `<h2>Resumo por tamanho</h2><div class="sum">${cols.map((k) => `<table><thead><tr><th>${names[k]}</th><th>Qtd.</th></tr></thead><tbody>${sum(k)}</tbody></table>`).join('')}</div>` : ''}
-      <div class="sign"><div>Responsável</div><div>Segurança do Trabalho</div></div>`, 'portrait');
+    const title = R.onlyMissing ? 'Colaboradores com dados faltando' : cols.length ? `Relação de tamanhos · ${cols.map((k) => names[k]).join(', ')}` : 'Relação de colaboradores';
+    printDoc(`${docHead(title, ctx, [
+      { l: 'Colaboradores', v: rows.length, e: 'nesta relação' },
+      { l: 'Cadastro completo', v: complete, e: rows.length ? `${Math.round((complete / rows.length) * 100)}% do total` : '' },
+      { l: 'Com dados faltando', v: rows.length - complete, e: 'tamanho, modelo, time, linha ou turno' },
+      { l: 'Grupos', v: groups.length, e: groupLabel || 'lista única' },
+    ])}
+      ${rows.length ? '' : '<p class="doc-empty">Nenhum colaborador com esses filtros.</p>'}
+      ${groups.map((g) => `${g.title ? `<h2>${esc(g.title)}<span>${g.list.length} colaborador${g.list.length === 1 ? '' : 'es'}</span></h2>` : ''}${table(g.list)}`).join('')}
+      ${cols.length && rows.length ? `<h2>Resumo por tamanho</h2>${cols.map(sumBlock).join('')}` : ''}
+      <div class="sign"><div>Responsável<br><b>${esc(S.data.user.name)}</b></div><div>Segurança do Trabalho</div></div>`, 'portrait');
   },
   repGroup: (d) => { S.report.group = d.v; renderSoft(); },
   repMissing: () => { S.report.onlyMissing = true; S.report.cols.missing = true; renderSoft(); },
@@ -1487,11 +1504,25 @@ const ACTIONS = {
   docMissing: () => { const R = repState(); R.onlyMissing = true; R.cols = { shoe: true, shirt: true, pants: true, missing: true }; R.group = 'adm'; ACTIONS.printSizes(); },
   printDecided() { printRequests(S.data.requests.filter((r) => r.buyerAt).sort((a, b) => b.buyerAt - a.buyerAt), { title: 'Pedidos decididos pelo comprador', photos: 'none' }); },
   shipment() { shipmentWindow(); },
+  shipmentLog() { shipmentLogWindow(); },
   confirmData(d) { confirmDataWindow(d.id); },
   viewConfirmation(d) { viewConfirmation(d.id); },
   newCampaign() { campaignWindow(); },
   campSel: (d) => { S.campSel = d.v; if (d.to) { censusState().idx = null; go(d.to); } else renderSoft(); },
   campGroup: (d) => { S.campGroup = d.v; renderSoft(); },
+  async deleteCampaign(d) {
+    const c = (S.data.campaigns || []).find((x) => x.id === d.id); if (!c) return;
+    const n = (S.data.confirmations || []).filter((x) => x.campaignId === c.id).length;
+    if (!(await confirmWindow({ title: 'Apagar remessa', danger: true, confirmLabel: 'Apagar remessa', typeToConfirm: c.code || 'APAGAR',
+      message: `Apagar <b>${esc(c.code || '')} · ${esc(c.title)}</b>? A remessa some das telas e dos documentos${n ? `, as <b>${n} assinatura${n === 1 ? '' : 's'}</b> dela ${n === 1 ? 'é removida' : 'são removidas'} e camiseta e calça dessas pessoas destravam` : ''}. Não dá para desfazer.` }))) return;
+    try { const r = await act('deleteCampaign', { id: c.id }); S.campSel = null; renderSoft(); toast(`Remessa ${c.code || ''} apagada${r.removed ? ` · ${r.removed} assinatura(s) removida(s)` : ''}`); } catch {}
+  },
+  async deleteShipment(d) {
+    const sh = (S.data.shipments || []).find((x) => x.id === d.id); if (!sh) return;
+    if (!(await confirmWindow({ title: 'Apagar registro de entrega', danger: true, confirmLabel: 'Apagar registro',
+      message: `Apagar o registro da entrega de <b>${fmt.dateY(sh.at)}</b> (${sh.delivered} pedido(s))? A contagem da próxima remessa passa a usar a entrega anterior. Os pedidos continuam como retirados.` }))) return;
+    try { await act('deleteShipment', { id: sh.id }); closeAllWindows(); renderSoft(); toast('Registro de entrega apagado'); } catch {}
+  },
   async remindCampaign(d) { const r = await act('remindCampaign', { id: d.id }).catch(() => null); if (r) toast(`Lembrete enviado para ${r.notified} pendente(s)`); },
   async closeCampaign(d) {
     const c = S.data.campaigns.find((x) => x.id === d.id); if (!c) return;
@@ -1584,17 +1615,17 @@ function passwordAction({ title, message, confirmLabel, run, done }) {
   });
 }
 const sizeSelect = (id, list, val, allowEmpty = true) => `<select class="input" id="${id}">${allowEmpty ? '<option value="">Escolher</option>' : ''}${list.map((v) => `<option value="${v}" ${val === v ? 'selected' : ''}>${v}</option>`).join('')}<option value="${SPECIAL}" ${val === SPECIAL ? 'selected' : ''}>Especial (descrever)</option></select>`;
-function sizesFields(u) {
+function sizesFields(u, { footwear = true } = {}) {
   const sz = u.sizes || {};
   const row = (k, label, list, ic) => `<div class="field"><label for="sz-${k}">${icon(ic, 'chev')} ${label}</label>${sizeSelect(`sz-${k}`, list, sz[k])}<input class="input" id="sz-${k}Note" placeholder="Descreva a medida especial" value="${esc(sz[`${k}Note`] || '')}" style="${sz[k] === SPECIAL ? '' : 'display:none'};margin-top:6px" maxlength="80"></div>`;
-  return `${row('shoe', 'Calçado (número BR)', SHOE_SIZES, 'shoe')}${row('shirt', 'Camiseta', SHIRT_SIZES, 'shirt')}${row('pants', 'Calça (número)', PANTS_SIZES, 'pants')}
+  return `${footwear ? row('shoe', 'Calçado (número BR)', SHOE_SIZES, 'shoe') : ''}${row('shirt', 'Camiseta', SHIRT_SIZES, 'shirt')}${row('pants', 'Calça (número)', PANTS_SIZES, 'pants')}
     <div class="field"><label for="sz-team">${icon('people', 'chev')} Time</label><input class="input" id="sz-team" maxlength="60" value="${esc(u.workTeam || '')}" list="sz-teams"><datalist id="sz-teams">${[...new Set((S.data.users || []).map((x) => x.workTeam).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist><span class="hint">O time de trabalho (ex.: Montagem A). Usado nos relatórios.</span></div>
-    <div class="field"><label for="sz-model">Modelo de calçado que você usa</label><select class="input" id="sz-model"><option value="">Escolher</option>${footwearFor(u).map((m) => `<option value="${m.id}" ${u.footwearModel === m.id ? 'selected' : ''}>${esc(m.label)}${m.special ? ' (especial: exige laudo médico)' : ''}</option>`).join('')}</select></div>`;
+    ${footwear ? `<div class="field"><label for="sz-model">Modelo de calçado que você usa</label><select class="input" id="sz-model"><option value="">Escolher</option>${footwearFor(u).map((m) => `<option value="${m.id}" ${u.footwearModel === m.id ? 'selected' : ''}>${esc(m.label)}${m.special ? ' (especial: exige laudo médico)' : ''}</option>`).join('')}</select></div>` : ''}`;
 }
 function bindSizes(win) {
-  ['shoe', 'shirt', 'pants'].forEach((k) => $(`#sz-${k}`, win).addEventListener('change', (e) => { $(`#sz-${k}Note`, win).style.display = e.target.value === SPECIAL ? '' : 'none'; }));
+  ['shoe', 'shirt', 'pants'].forEach((k) => $(`#sz-${k}`, win)?.addEventListener('change', (e) => { $(`#sz-${k}Note`, win).style.display = e.target.value === SPECIAL ? '' : 'none'; }));
 }
-const readSizes = (win) => ({ shoe: $('#sz-shoe', win).value || null, shoeNote: $('#sz-shoeNote', win).value, shirt: $('#sz-shirt', win).value || null, shirtNote: $('#sz-shirtNote', win).value, pants: $('#sz-pants', win).value || null, pantsNote: $('#sz-pantsNote', win).value });
+const readSizes = (win) => ({ ...($('#sz-shoe', win) ? { shoe: $('#sz-shoe', win).value || null, shoeNote: $('#sz-shoeNote', win).value } : {}), shirt: $('#sz-shirt', win).value || null, shirtNote: $('#sz-shirtNote', win).value, pants: $('#sz-pants', win).value || null, pantsNote: $('#sz-pantsNote', win).value });
 function sizesForm(u) {
   const self = u.id === S.data.user.id;
   openWindow({
@@ -1711,6 +1742,16 @@ function pastPickupForm(u) {
 }
 
 // ---------- Impressão (impressora ou "Salvar como PDF") ----------
+// ---------- Peças comuns dos documentos impressos ----------
+// Título, linha de contexto e caixas de números, no mesmo padrão do relatório consolidado da remessa
+function docHead(title, ctx = [], kpis = []) {
+  return `<h1>${title}</h1><div class="doc-sub">${ctx.filter(Boolean).join(' · ')}</div>${kpis.length ? `<div class="kpis" style="grid-template-columns:repeat(${kpis.length},1fr)">${kpis.map((k) => `<div class="${k.hl ? 'hl' : ''}"><span>${k.l}</span><b>${k.v}</b>${k.e ? `<em>${k.e}</em>` : ''}</div>`).join('')}</div>` : ''}`;
+}
+const docSize = (v, note) => (!v ? '<span class="muted-t">—</span>' : v === SPECIAL ? `<b>Especial</b>${note ? `<span class="sub-t">${esc(note)}</span>` : ''}` : `<b>${esc(v)}</b>`);
+const docPerson = (name, mat) => `<b>${esc(name || '—')}</b><span class="sub-t mono">${esc(mat || '')}</span>`;
+const docPlace = (u) => `${esc([u.sector, u.shift].filter(Boolean).join(' · ') || '—')}${u.workTeam ? `<span class="sub-t">Time ${esc(u.workTeam)}</span>` : ''}`;
+const docMiss = (list) => (list.length ? list.map((x) => `<span class="tag-t bad">${esc(x)}</span>`).join('') : '<span class="tag-t ok">completo</span>');
+const docStatus = (s) => `<span class="tag-t ${s === 'delivered' ? 'ok' : s === 'declined' || s === 'cancelled' ? 'bad' : ''}">${esc(STATUS[s] || s)}</span>`;
 function printDoc(html, orientation = 'portrait') {
   const now = new Date().toLocaleString('pt-BR');
   // papel timbrado: marca, sistema e unidade no topo; emissão e uso interno no fim
@@ -1758,33 +1799,38 @@ async function printRequests(rows, { title, photos = 'none' }) {
   const admName = (r) => r.teamName || (S.data.users.find((x) => x.id === r.teamId)?.name) || '—';
   const workTeam = (r) => r.workTeam || S.data.users.find((x) => x.id === r.userId)?.workTeam || '—';
   const sap = (r) => (r.sapOrder ? `${esc(r.sapOrder)}<br><span style="font-size:7.5pt">item ${r.items.map((i) => esc(i.sapItem || '—')).join(', ')}</span>` : '—');
-  const head = `<h1>${esc(title)}</h1><div class="meta"><span>Electrolux Group · ${esc(settings().plantName)} · ${isAdmin() ? `ADM ${esc(S.data.user.name)}` : isBuyer() ? 'Compras' : 'Todos os times'}</span><span>Emitido em ${new Date().toLocaleString('pt-BR')} por ${esc(S.data.user.name)}</span></div>`;
+  const scope = isAdmin() ? `Time de ${S.data.user.name}` : isBuyer() ? 'Compras' : 'Todos os times';
+  const items = (r) => r.items.map((i) => (i.piece === 'footwear' ? `${esc(i.label)} <b>nº ${esc(sizeLabel(i.size, i.sizeNote))}</b>` : `${i.qty}× ${PIECES[i.piece]} <b>${esc(sizeLabel(i.size, i.sizeNote))}</b>`)).join('<br>');
   if (single) {
     const r = rows[0];
-    printDoc(`${head}
-      <table><tbody>
-        <tr><th style="width:42mm">Código</th><td>${esc(r.code)}</td><th style="width:32mm">Situação</th><td>${esc(STATUS[r.status])}</td></tr>
-        <tr><th>Colaborador</th><td>${esc(r.userName)}</td><th>Matrícula</th><td>${esc(r.matricula)}</td></tr>
-        <tr><th>Linha / setor</th><td>${esc(r.sector || '—')}</td><th>Turno</th><td>${esc(r.shift || '—')}</td></tr>
-        <tr><th>Time</th><td>${esc(workTeam(r))}</td><th>Administrador</th><td>${esc(admName(r))}</td></tr>
-        <tr><th>Data da solicitação</th><td>${fmt.dt(r.createdAt)}</td><th>Tipo</th><td>${r.extraordinary ? 'Extraordinário' : 'No prazo'}</td></tr>
-        <tr><th>Itens</th><td colspan="3">${r.items.map((i) => (i.piece === 'footwear' ? `${esc(i.label)} · nº ${esc(sizeLabel(i.size, i.sizeNote))}` : `${i.qty}× ${PIECES[i.piece]} · ${esc(sizeLabel(i.size, i.sizeNote))}`)).join('<br>')}</td></tr>
-        <tr><th>Protocolo (ADM)</th><td>${esc(r.protocol || '—')}</td><th>Pedido SAP</th><td>${sap(r)}</td></tr>
-        <tr><th>Comprador</th><td colspan="3">${r.buyerAt ? `${esc(r.buyerName)} · ${r.buyerDecision === 'approve' ? 'aprovou' : 'recusou'} em ${fmt.dt(r.buyerAt)}${r.buyerNote ? ` · ${esc(r.buyerNote)}` : ''}` : '—'}</td></tr>
-        <tr><th>Justificativa</th><td colspan="3">${esc(r.justification || '—')}</td></tr>
-        ${r.special ? `<tr><th>Calçado especial</th><td colspan="3">${r.special.mode === 'declaration' ? `Declaração aceita em ${fmt.dt(r.special.at)}: ${esc(r.special.text)}` : 'Foto do botton ou laudo anexada'}</td></tr>` : ''}
-        ${r.decisionNote && r.status === 'declined' ? `<tr><th>Motivo da recusa</th><td colspan="3">${esc(r.decisionNote)}</td></tr>` : ''}
-      </tbody></table>
-      ${(pics.get(r.id) || []).length ? `<h2>Imagens anexadas</h2><div style="display:flex;flex-wrap:wrap;gap:4mm">${pics.get(r.id).map((p) => `<img src="${p.data}" style="width:58mm;height:58mm;object-fit:cover;border:0.3mm solid #999">`).join('')}</div>` : ''}
-      <h2>Histórico</h2><table><tbody>${(r.history || []).map((h) => `<tr><td style="width:32mm">${fmt.dt(h.at)}</td><td>${esc(h.action)}</td><td>${esc(h.byName)}</td><td>${esc(h.note || '')}</td></tr>`).join('')}</tbody></table>
-      <div class="sign"><div>Colaborador</div><div>Administrador</div></div>`, 'portrait');
+    const kv = (pairs) => `<table class="dt kv"><tbody>${pairs.filter(Boolean).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`;
+    printDoc(`${docHead(`Pedido ${esc(r.code)}`, [esc(title), `solicitado em ${fmt.dt(r.createdAt)}`, r.extraordinary ? 'extraordinário' : 'no prazo', docStatus(r.status)])}
+      <div class="cols-2">
+        <div><h2>Colaborador</h2>${kv([['Nome', `<b>${esc(r.userName)}</b>`], ['Matrícula', `<span class="mono">${esc(r.matricula)}</span>`], ['Linha · turno', esc([r.sector, r.shift].filter(Boolean).join(' · ') || '—')], ['Time', esc(workTeam(r))], ['Administrador', esc(admName(r))]])}</div>
+        <div><h2>Pedido</h2>${kv([['Itens', items(r)], ['Protocolo (ADM)', esc(r.protocol || '—')], ['Pedido SAP', sap(r)], ['Comprador', r.buyerAt ? `${esc(r.buyerName)} · ${r.buyerDecision === 'approve' ? 'aprovou' : 'recusou'} em ${fmt.dt(r.buyerAt)}${r.buyerNote ? `<span class="sub-t">${esc(r.buyerNote)}</span>` : ''}` : '—'], r.deliveredAt && ['Retirada', fmt.dt(r.deliveredAt)]])}</div>
+      </div>
+      <h2>Justificativa</h2><p class="doc-text">${esc(r.justification || '—')}</p>
+      ${r.special ? `<h2>Calçado especial</h2><p class="doc-text">${r.special.mode === 'declaration' ? `Declaração aceita em ${fmt.dt(r.special.at)}: ${esc(r.special.text)}` : 'Foto do botton ou laudo médico anexada.'}</p>` : ''}
+      ${r.decisionNote && r.status === 'declined' ? `<h2>Motivo da recusa</h2><p class="doc-text">${esc(r.decisionNote)}</p>` : ''}
+      ${(pics.get(r.id) || []).length ? `<h2>Imagens anexadas</h2><div class="doc-pics">${pics.get(r.id).map((p) => `<img src="${p.data}" alt="">`).join('')}</div>` : ''}
+      <h2>Histórico</h2><table class="dt"><colgroup><col style="width:30mm"><col style="width:52mm"><col style="width:40mm"><col></colgroup><thead><tr><th>Data</th><th>O que aconteceu</th><th>Por</th><th>Observação</th></tr></thead><tbody>${(r.history || []).map((h) => `<tr><td>${fmt.dt(h.at)}</td><td>${esc(h.action)}</td><td>${esc(h.byName)}</td><td>${esc(h.note || '')}</td></tr>`).join('')}</tbody></table>
+      <div class="sign"><div>Colaborador<br><b>${esc(r.userName)}</b></div><div>Administrador<br><b>${esc(admName(r))}</b></div></div>`, 'portrait');
     return;
   }
   const withPics = photos !== 'none';
-  printDoc(`${head}
-    <div class="sum" style="margin-bottom:4mm"><table><thead><tr><th>Situação</th><th>Pedidos</th></tr></thead><tbody>${Object.entries(counts).map(([k, v]) => `<tr><td>${esc(STATUS[k])}</td><td>${v}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${rows.length}</b></td></tr></tbody></table></div>
-    <table><thead><tr><th>#</th>${withPics ? '<th>Imagem</th>' : ''}<th>Data da solicitação</th><th>Código</th><th>Colaborador</th><th>Matrícula</th><th>Turno</th><th>Linha</th><th>Time</th><th>Administrador</th><th>Itens · tamanho</th><th>Protocolo</th><th>Pedido SAP</th><th>Situação</th></tr></thead><tbody>
-    ${rows.map((r, i) => { const p = (pics.get(r.id) || [])[0]; return `<tr><td>${i + 1}</td>${withPics ? `<td>${p ? `<img src="${p.data}" style="width:20mm;height:20mm;object-fit:cover">` : '—'}</td>` : ''}<td>${fmt.dt(r.createdAt)}</td><td>${esc(r.code)}${r.extraordinary ? '<br><span style="font-size:7.5pt">extraordinário</span>' : ''}</td><td>${esc(r.userName)}</td><td>${esc(r.matricula)}</td><td>${esc(r.shift || '—')}</td><td>${esc(r.sector || '—')}</td><td>${esc(workTeam(r))}</td><td>${esc(admName(r))}</td><td>${esc(itemsLabel(r))}</td><td>${esc(r.protocol || '—')}</td><td>${sap(r)}</td><td>${esc(STATUS[r.status])}</td></tr>`; }).join('')}
+  const foot = rows.filter((r) => r.kind !== 'uniform').length;
+  const extra = rows.filter((r) => r.extraordinary).length;
+  const order = Object.keys(STATUS);
+  printDoc(`${docHead(esc(title), [esc(scope), `${fmt.dateY(Math.min(...rows.map((r) => r.createdAt)))} a ${fmt.dateY(Math.max(...rows.map((r) => r.createdAt)))}`], [
+      { l: 'Pedidos', v: rows.length, e: 'nesta relação', hl: true },
+      { l: 'Calçados', v: foot, e: `${rows.length - foot} de uniforme` },
+      { l: 'Extraordinários', v: extra, e: 'fora do prazo de troca' },
+      { l: 'Com pedido SAP', v: rows.filter((r) => r.sapOrder).length, e: 'número já informado' },
+    ])}
+    <div class="st-row">${Object.entries(counts).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, v]) => `<span><b>${v}</b>${esc(STATUS[k])}</span>`).join('')}</div>
+    <table class="dt"><colgroup><col style="width:9mm">${withPics ? '<col style="width:22mm">' : ''}<col style="width:30mm"><col style="width:42mm"><col style="width:44mm"><col><col style="width:36mm"><col style="width:32mm"></colgroup>
+    <thead><tr><th class="c">#</th>${withPics ? '<th>Foto</th>' : ''}<th>Pedido</th><th>Colaborador</th><th>Linha · turno · ADM</th><th>Itens e tamanhos</th><th>Protocolo · SAP</th><th>Situação</th></tr></thead><tbody>
+    ${rows.map((r, i) => { const p = (pics.get(r.id) || [])[0]; return `<tr><td class="c muted-t">${i + 1}</td>${withPics ? `<td>${p ? `<img class="thumb" src="${p.data}" alt="">` : '<span class="muted-t">sem foto</span>'}</td>` : ''}<td><b class="mono">${esc(r.code)}</b><span class="sub-t">${fmt.dt(r.createdAt)}</span>${r.extraordinary ? '<span class="tag-t warn">extraordinário</span>' : ''}</td><td>${docPerson(r.userName, r.matricula)}</td><td>${esc([r.sector, r.shift].filter(Boolean).join(' · ') || '—')}<span class="sub-t">${workTeam(r) !== '—' ? `Time ${esc(workTeam(r))} · ` : ''}${esc(admName(r))}</span></td><td>${items(r)}</td><td>${r.protocol ? esc(r.protocol) : '<span class="muted-t">sem protocolo</span>'}<span class="sub-t">${r.sapOrder ? `SAP ${esc(r.sapOrder)}` : 'sem pedido SAP'}</span></td><td>${docStatus(r.status)}</td></tr>`; }).join('')}
     </tbody></table>`, 'landscape');
 }
 
@@ -1800,8 +1846,16 @@ function shipmentCard(ship, compact = false) {
       <div class="kpi"><span class="k-label">Aguardando remessa</span><span class="k-value" style="font-size:22px">${pend}</span><span class="k-foot">pedidos de uniforme</span></div>
     </div>
     <p class="hint" style="margin:10px 0">Intervalo entre remessas: ${ship.days} dias (ajuste em Parâmetros).</p>
-    <div class="flex" style="flex-wrap:wrap"><button class="btn btn-tint btn-sm" data-action="shipment">${icon('box')}Registrar entrega da remessa</button><button class="btn btn-sm" data-action="newCampaign">${icon('send')}Avisar colaboradores</button></div>
+    <div class="flex" style="flex-wrap:wrap"><button class="btn btn-tint btn-sm" data-action="shipment">${icon('box')}Registrar entrega da remessa</button><button class="btn btn-sm" data-action="newCampaign">${icon('send')}Avisar colaboradores</button>${ship.list.length ? `<button class="btn btn-sm btn-plain" data-action="shipmentLog">${icon('list')}Entregas registradas (${ship.list.length})</button>` : ''}</div>
   </section>`;
+}
+function shipmentLogWindow() {
+  const ship = shipmentInfo(S.data.shipments, settings());
+  openWindow({
+    title: 'Entregas registradas',
+    body: ship.list.length ? `<p class="muted small" style="margin:0">Cada registro marca a chegada de uma remessa e reinicia a contagem da próxima. Apague um registro feito por engano; os pedidos continuam como retirados.</p><div class="list" style="box-shadow:none;border:1px solid var(--sep)">${ship.list.map((x, i) => `<div class="row"><div class="grow"><div class="t1">${fmt.dateY(x.at)} · ${x.delivered} pedido(s)${i === 0 ? ' <span class="pill neutral">última</span>' : ''}</div><div class="t2">registrado por ${esc(x.byName)}${x.note ? ` · ${esc(x.note)}` : ''}</div></div>${isManager() ? `<button class="btn btn-sm btn-plain danger-t" data-action="deleteShipment" data-id="${x.id}">${icon('trash')}Apagar</button>` : ''}</div>`).join('')}</div>` : '<p class="muted">Nenhuma entrega registrada.</p>',
+    foot: '<button class="btn btn-primary" data-close>Fechar</button>',
+  });
 }
 function shipmentWindow() {
   const list = S.data.requests.filter((r) => r.kind === 'uniform' && ['ordered', 'ready'].includes(r.status) && canActOn(r)).sort((a, b) => a.userName.localeCompare(b.userName));
@@ -1814,7 +1868,7 @@ function shipmentWindow() {
       <div class="field"><label for="sh-n">Observação (opcional)</label><input class="input" id="sh-n" maxlength="200"></div></div>
       <div class="list-head" style="padding:0">Pedidos entregues nesta remessa (${list.length})</div>
       ${list.length ? `<div class="list" style="box-shadow:none;border:1px solid var(--sep)">${list.map((r) => `<label class="row" style="cursor:pointer"><input type="checkbox" data-sh="${r.id}" checked style="width:20px;height:20px;accent-color:var(--tint)"><div class="grow"><div class="t1">${esc(r.userName)}</div><div class="t2">${esc(r.code)} · ${esc(itemsLabel(r))}${r.sapOrder ? ` · SAP ${esc(r.sapOrder)}` : ''}</div></div>${pill(r.status)}</label>`).join('')}</div>` : '<p class="muted small">Nenhum pedido de uniforme com pedido SAP emitido. A remessa fica registrada mesmo assim.</p>'}
-      ${ship.list.length ? `<div class="list-head" style="padding:0">Remessas anteriores</div><div class="small">${ship.list.slice(0, 6).map((x) => `${fmt.dateY(x.at)} · ${x.delivered} pedido(s) · ${esc(x.byName)}${x.note ? ` · ${esc(x.note)}` : ''}`).join('<br>')}</div>` : ''}
+      ${ship.list.length ? `<div class="list-head" style="padding:0">Entregas registradas</div><div class="list" style="box-shadow:none;border:1px solid var(--sep)">${ship.list.slice(0, 8).map((x) => `<div class="row"><div class="grow"><div class="t1">${fmt.dateY(x.at)} · ${x.delivered} pedido(s)</div><div class="t2">${esc(x.byName)}${x.note ? ` · ${esc(x.note)}` : ''}</div></div>${isManager() ? `<button class="btn btn-sm btn-plain danger-t" data-action="deleteShipment" data-id="${x.id}">${icon('trash')}Apagar</button>` : ''}</div>`).join('')}</div>` : ''}
       <div class="error-text" id="sh-e"></div>`,
     foot: `<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="sh-ok">${icon('checkCircle')}Registrar remessa</button>`,
     onMount(win, close) {
@@ -1970,7 +2024,7 @@ function campaignBanner(u) {
     <div class="kind-ic uniform">${icon('pen')}</div>
     <div class="stack" style="gap:6px;flex:1">
       <b style="font-size:17px">Confirme seus tamanhos para a remessa</b>
-      <span style="color:var(--fg-2)">${esc(c.title)}. Confira calçado, camiseta, calça e time, e assine até <b>${dateLong(c.deadline)}</b>${d >= 0 ? ` (faltam ${d} dia${d === 1 ? '' : 's'})` : ' (prazo vencido)'}.</span>
+      <span style="color:var(--fg-2)">${esc(c.title)}. Confira camiseta, calça e time, e assine até <b>${dateLong(c.deadline)}</b>${d >= 0 ? ` (faltam ${d} dia${d === 1 ? '' : 's'})` : ' (prazo vencido)'}.</span>
       ${c.note ? `<span class="small">${esc(c.note)}</span>` : ''}
       <div><button class="btn btn-primary" data-action="confirmData" data-id="${c.id}">${icon('pen')}Conferir e assinar</button></div>
     </div>
@@ -2021,7 +2075,7 @@ function confirmDataWindow(campaignId) {
     body: `<p class="muted small" style="margin:0">${esc(c.title)} · assine até <b>${dateLong(c.deadline)}</b>. Confira com atenção: depois de assinar, camiseta e calça ficam travadas até a entrega.</p>
       <dl class="kv"><dt>Nome</dt><dd>${esc(u.name)}</dd><dt>Matrícula</dt><dd>${esc(u.matricula)}</dd><dt>Linha</dt><dd>${esc(u.sector || '—')}</dd><dt>Turno</dt><dd>${esc(u.shift || '—')}</dd></dl>
       <p class="hint" style="margin:-6px 0 0">Linha ou turno errados? Avise o seu ADM antes de assinar.</p>
-      ${sizesFields(u)}
+      ${sizesFields(u, { footwear: false })}
       ${kitFields(defaultKit(u), u)}
       ${termsHTML(c)}
       <div class="field"><span class="label">Sua assinatura</span><div id="cf-sig"></div></div>
@@ -2037,7 +2091,7 @@ function confirmDataWindow(campaignId) {
         if (pad.isEmpty()) { err.textContent = 'Assine no quadro acima.'; return; }
         const btn = $('#cf-ok', win); btn.disabled = true;
         try {
-          await S.api.call('confirmData', { campaignId: c.id, sizes: readSizes(win), footwearModel: $('#sz-model', win).value || null, workTeam: $('#sz-team', win).value, kit: readKit(win), acceptLock, acceptData, signature: pad.toDataURL() });
+          await S.api.call('confirmData', { campaignId: c.id, sizes: readSizes(win), workTeam: $('#sz-team', win).value, kit: readKit(win), acceptLock, acceptData, signature: pad.toDataURL() });
           await refresh(); close(); renderSoft(); toast('Dados confirmados e assinados');
         } catch (e) { err.textContent = e.message; btn.disabled = false; }
       };
@@ -2050,7 +2104,7 @@ function viewConfirmation(id) {
   openWindow({
     title: `Assinatura · ${x.userName}`, wide: true,
     body: `<dl class="kv"><dt>Campanha</dt><dd>${esc(x.campaignTitle)}</dd><dt>Colaborador</dt><dd>${esc(x.userName)} · ${esc(x.matricula)}</dd><dt>Linha · turno</dt><dd>${esc(x.sector || '—')} · ${esc(x.shift || '—')}</dd><dt>Time</dt><dd>${esc(x.workTeam || '—')}</dd>
-        <dt>Calçado</dt><dd>${esc(footwearById(x.footwearModel)?.label || '—')} · nº ${esc(sizeLabel(sz.shoe, sz.shoeNote))}</dd><dt>Camiseta</dt><dd>${esc(sizeLabel(sz.shirt, sz.shirtNote))}</dd><dt>Calça</dt><dd>${esc(sizeLabel(sz.pants, sz.pantsNote))}</dd>
+        <dt>Camiseta</dt><dd>${esc(sizeLabel(sz.shirt, sz.shirtNote))}</dd><dt>Calça</dt><dd>${esc(sizeLabel(sz.pants, sz.pantsNote))}</dd>
         <dt>Peças da remessa</dt><dd>${Object.entries(x.kit || {}).map(([id, q]) => `${q}× ${esc(itemById(id)?.short || id)}`).join(' · ') || '—'}</dd>
         <dt>Assinado em</dt><dd>${fmt.dt(x.at)}</dd><dt>Coleta</dt><dd>${x.mode === 'census' ? `Modo recenseador · ${esc(x.collectedByName)}` : 'Pelo próprio colaborador no app'}</dd><dt>Termos aceitos</dt><dd>${esc(TERM_LOCK_TITLE)}; ${esc(TERM_DATA_TITLE)} (versão ${x.termsVersion})</dd></dl>
       <div class="sig-view" id="cv-sig"><span class="muted small">carregando assinatura…</span></div>`,
@@ -2070,7 +2124,7 @@ function campaignWindow() {
   const month = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   openWindow({
     title: 'Avisar colaboradores da remessa',
-    body: `<p class="muted small" style="margin:0">Cada colaborador recebe um aviso no app para conferir calçado, camiseta, calça e time, aceitar o termo de ciência e a declaração de veracidade e assinar até a data limite. Quem não usa o app pode assinar no <b>modo recenseador</b>.</p>
+    body: `<p class="muted small" style="margin:0">Cada colaborador recebe um aviso no app para conferir camiseta, calça e time, aceitar o termo de ciência e a declaração de veracidade e assinar até a data limite. Quem não usa o app pode assinar no <b>modo recenseador</b>.</p>
       <div class="field"><label for="cp-t">Nome da remessa</label><input class="input" id="cp-t" maxlength="80" value="Remessa de uniformes · ${esc(month)}"></div>
       <div class="field"><label for="cp-d">Data limite para conferir e assinar</label><input class="input" type="date" id="cp-d" min="${min}" value="${d7}"></div>
       ${isManager() ? `<div class="field"><label for="cp-s">Quem recebe</label><select class="input" id="cp-s"><option value="all">Todos os times</option>${admins().map((a) => `<option value="${a.id}">Time de ${esc(a.name)}</option>`).join('')}<option value="${S.data.user.id}">Direto com o gestor</option></select></div>` : `<p class="hint" style="margin:0">Vai para os ${requesters().filter((u) => u.active !== false).length} colaboradores do seu time.</p>`}
@@ -2098,14 +2152,18 @@ async function signaturesHTML(id) {
   const rows = st.people.map((u) => ({ u, x: st.byUser.get(u.id) || null }));
   const groups = groupRows(rows.map((r) => ({ ...r.u, workTeam: r.x?.workTeam ?? r.u.workTeam, _x: r.x })), 'team');
   let n = 0;
-  const v = (x, u, k) => esc(sizeLabel((x?.sizes || u.sizes || {})[k], (x?.sizes || u.sizes || {})[`${k}Note`]));
-  return (`<h1>Lista de assinaturas · ${esc(c.title)}</h1>
-    <div class="meta"><span><b>${esc(c.code || '')}</b> · documento complementar: Relatório da remessa ${esc(c.code || '')}</span><span>${c.status === 'open' ? 'Campanha aberta' : `Encerrada em ${fmt.dt(c.closedAt)}`}</span></div>
-    <div class="meta"><span>Electrolux Group · ${esc(settings().plantName)} · ${esc(c.teamName)} · data limite ${fmt.dateY(c.deadline)}</span><span>Emitido em ${new Date().toLocaleString('pt-BR')} por ${esc(S.data.user.name)} · ${st.signed} de ${st.total} assinaram</span></div>
+  const total = st.total || rows.length;
+  return (`${docHead(`Lista de assinaturas · ${esc(c.title)}`, [`Campanha <b>${esc(c.code || '')}</b>`, esc(c.teamName), c.status === 'open' ? `aberta, data limite ${fmt.dateY(c.deadline)}` : `encerrada em ${fmt.dateY(c.closedAt)}`, `documento complementar ao relatório da remessa ${esc(c.code || '')}`], [
+      { l: 'Colaboradores', v: total, e: 'na campanha' },
+      { l: 'Assinaram', v: st.signed, e: total ? `${Math.round((st.signed / total) * 100)}% do total` : '', hl: true },
+      { l: 'Faltam assinar', v: total - st.signed, e: 'linhas em branco abaixo' },
+      { l: 'Data limite', v: fmt.date(c.deadline), e: c.status === 'open' ? 'campanha aberta' : 'campanha encerrada' },
+    ])}
     <div class="terms"><b>${esc(TERM_LOCK_TITLE)}.</b> ${TERM_LOCK_TEXT.map(esc).join(' ')}<br><b>${esc(TERM_DATA_TITLE)}.</b> ${TERM_DATA_TEXT.map(esc).join(' ')}</div>
-    <p style="font-size:8pt;margin:0 0 3mm">Ao assinar abaixo, cada colaborador confirma os tamanhos da sua linha e declara estar ciente dos termos acima. Assinaturas com data foram feitas no app; linhas em branco podem ser assinadas à mão.</p>
-    ${groups.map((g) => `<h2>${esc(g.title)} · ${g.list.filter((u) => u._x).length} de ${g.list.length}</h2><table class="sig-table"><thead><tr><th>#</th><th>Nome</th><th>Matrícula</th><th>Turno</th><th>Calçado</th><th>Camiseta</th><th>Calça</th><th>Peças</th><th>Data</th><th style="width:44mm">Assinatura</th></tr></thead><tbody>
-      ${g.list.map((u) => { const x = u._x; const img = x && sigs.get(x.signatureId); return `<tr><td>${++n}</td><td>${esc(u.name)}</td><td>${esc(u.matricula)}</td><td>${esc(u.shift || '')}</td><td>${esc(footwearById(x?.footwearModel ?? u.footwearModel)?.short || '')} nº ${v(x, u, 'shoe')}</td><td>${v(x, u, 'shirt')}</td><td>${v(x, u, 'pants')}</td><td style="font-size:7.5pt">${x ? Object.entries(x.kit || {}).map(([id, q]) => `${q}× ${esc(itemById(id)?.short || id)}`).join('<br>') : ''}</td><td>${x ? `${fmt.dt(x.at)}${x.mode === 'census' ? '<br><span style="font-size:7pt">recenseador</span>' : ''}` : ''}</td><td class="sig-cell">${img ? `<img src="${img}" alt="">` : ''}</td></tr>`; }).join('')}
+    <p class="doc-text small-t">Ao assinar, cada colaborador confirma os tamanhos da sua linha e declara estar ciente dos termos acima. Assinaturas com data foram feitas no app; linhas em branco podem ser assinadas à mão.</p>
+    ${groups.map((g) => `<h2>${esc(g.title)}<span>${g.list.filter((u) => u._x).length} de ${g.list.length} assinaram</span></h2><table class="dt sig-table"><colgroup><col style="width:9mm"><col><col style="width:18mm"><col style="width:22mm"><col style="width:18mm"><col style="width:34mm"><col style="width:46mm"></colgroup>
+      <thead><tr><th class="c">#</th><th>Colaborador</th><th>Turno</th><th class="c">Camiseta</th><th class="c">Calça</th><th>Peças</th><th>Assinatura</th></tr></thead><tbody>
+      ${g.list.map((u) => { const x = u._x; const img = x && sigs.get(x.signatureId); return `<tr><td class="c muted-t">${++n}</td><td>${docPerson(u.name, u.matricula)}</td><td>${esc(u.shift || '—')}</td><td class="c">${docSize((x?.sizes || u.sizes || {}).shirt, (x?.sizes || u.sizes || {}).shirtNote)}</td><td class="c">${docSize((x?.sizes || u.sizes || {}).pants, (x?.sizes || u.sizes || {}).pantsNote)}</td><td class="small-t">${x ? Object.entries(x.kit || {}).map(([id, q]) => `${q}× ${esc(itemById(id)?.short || id)}`).join('<br>') : ''}</td><td class="sig-cell">${img ? `<img src="${img}" alt="">` : ''}${x ? `<span class="sub-t">${fmt.dt(x.at)}${x.mode === 'census' ? ' · recenseador' : ''}</span>` : ''}</td></tr>`; }).join('')}
     </tbody></table>`).join('')}
     <div class="sign"><div>Administrador</div><div>Segurança do Trabalho</div></div>`);
 }
@@ -2232,11 +2290,11 @@ function reportCard(c) {
 }
 // peças de uniforme que o colaborador usa na remessa
 function kitFields(kit, u) {
-  return `<div class="field"><span class="label">Peças que você usa nesta remessa</span>${uniformsFor(u).map((it) => `<div class="qty-row"><div class="kind-ic uniform" style="color:${esc(it.color || 'var(--tint)')}">${icon(it.size === 'pants' ? 'pants' : 'shirt')}</div><div class="grow"><b>${esc(it.label)}</b><div class="small muted">${it.size === 'none' ? 'Tamanho único' : `Tamanho de ${it.size === 'pants' ? 'calça' : 'camiseta'}`}</div></div>
+  return `<div class="field"><span class="label">Peças que você usa nesta remessa <span class="muted" style="font-weight:400">(até ${settings().maxShirtsPerRequest} camisetas e ${settings().maxPantsPerRequest} calças)</span></span>${uniformsFor(u).map((it) => `<div class="qty-row"><div class="kind-ic uniform" style="color:${esc(it.color || 'var(--tint)')}">${icon(it.size === 'pants' ? 'pants' : 'shirt')}</div><div class="grow"><b>${esc(it.label)}</b><div class="small muted">${it.size === 'none' ? 'Tamanho único' : `Tamanho de ${it.size === 'pants' ? 'calça' : 'camiseta'}`}</div></div>
     <div class="stepper"><button type="button" data-kit="${it.id}" data-d="-1" aria-label="Menos">−</button><input id="kit-${it.id}" inputmode="numeric" value="${kit[it.id] || 0}" readonly><button type="button" data-kit="${it.id}" data-d="1" aria-label="Mais">+</button></div></div>`).join('')}</div>`;
 }
 function bindKit(root) {
-  root.addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (!b) return; e.preventDefault(); const inp = $(`#kit-${b.dataset.kit}`, root); inp.value = Math.max(0, Math.min(10, Number(inp.value || 0) + Number(b.dataset.d))); });
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (!b) return; e.preventDefault(); const inp = $(`#kit-${b.dataset.kit}`, root); const d = Number(b.dataset.d); const kind = itemById(b.dataset.kit)?.size; const cap = kind === 'shirt' ? settings().maxShirtsPerRequest : kind === 'pants' ? settings().maxPantsPerRequest : 10; const tot = $$('[id^="kit-"]', root).filter((x) => itemById(x.id.slice(4))?.size === kind).reduce((a, x) => a + Number(x.value || 0), 0); if (d > 0 && (kind === 'shirt' || kind === 'pants') && tot >= cap) { toast(kind === 'pants' ? `No máximo ${cap} calça${cap === 1 ? '' : 's'} por colaborador.` : `No máximo ${cap} camiseta${cap === 1 ? '' : 's'} por colaborador.`, 'err'); return; } inp.value = Math.max(0, Math.min(10, Number(inp.value || 0) + d)); });
 }
 const readKit = (root) => Object.fromEntries(UNIFORMS.map((it) => [it.id, Number($(`#kit-${it.id}`, root)?.value || 0)]).filter(([, q]) => q > 0));
 
@@ -2264,7 +2322,7 @@ function journey(c, st, canClose) {
     { ic: 'pen', t: 'Assinaturas', d: `${st.signed} de ${st.total} assinaram`, done: !open || (st.total > 0 && !st.pending), act: open ? b('censusStart', 'Recensear', 'clipboard', `data-camp="${c.id}"`) : b('printSignatures', 'Lista', 'printer', `data-id="${c.id}"`, '') },
     { ic: 'tag', t: 'Pedido SAP', d: c.sapOrder ? `<b class="mono">${esc(c.sapOrder)}</b>` : 'nº do pedido da remessa', done: !!c.sapOrder, act: b('campOrder', c.sapOrder ? 'Corrigir' : 'Informar', 'tag', `data-id="${c.id}"`, c.sapOrder ? '' : 'btn-tint') },
     { ic: 'clipboard', t: 'Fechar e relatório', d: open ? 'congela quantidades e preços' : `fechado em ${fmt.date(c.closedAt)}`, done: !open, act: open ? (canClose ? b('closeCampaign', 'Encerrar', 'lock', `data-id="${c.id}"`, 'btn-danger') : '') : b('printShipmentDocs', 'Imprimir', 'printer', `data-id="${c.id}"`, '') },
-    { ic: 'scissors', t: 'Etiquetas', d: 'calçado separado · uniforme junto', done: false, act: b('lblCamp', 'Gerar', 'scissors', `data-id="${c.id}"`) },
+    { ic: 'scissors', t: 'Etiquetas', d: 'uniforme de cada pessoa junto', done: false, act: b('lblCamp', 'Gerar', 'scissors', `data-id="${c.id}"`) },
     { ic: 'truck', t: 'Entrega', d: delivered ? 'remessa registrada' : 'registrar a chegada', done: delivered, act: delivered ? '' : b('shipment', 'Registrar', 'box', '', '') },
   ];
   let now = steps.findIndex((x) => !x.done && x.t !== 'Etiquetas');
@@ -2324,7 +2382,6 @@ function buildLabels(opts = {}) {
       const u = S.data.users.find((y) => y.id === x.userId) || { id: x.userId, name: x.userName, matricula: x.matricula, ownerName: x.teamName, ownerId: x.teamId };
       const p = person(u, { workTeam: x.workTeam, shift: x.shift });
       if (!inFilter(p)) return;
-      out.push(footLabel(p, x.footwearModel, x.sizes?.shoe, x.sizes?.shoeNote, codeFor(footwearById(x.footwearModel), x.sizes?.shoe) || '', '', c.code));
       const lines = Object.entries(x.kit || {}).filter(([, q]) => q > 0).map(([id, q]) => uniLine(id, q, x.sizes));
       if (lines.length) out.push(uniLabel(p, lines, c.sapOrder || '', c.code));
     });
@@ -2518,14 +2575,21 @@ function analytics(A) {
 function printAnalytics() {
   const A = S.an || { months: 12 }; const R = analytics(A);
   const setIds = R.setIds;
-  printDoc(`<h1>Análises de consumo · últimos ${A.months} meses</h1>
-    <div class="meta"><span>Electrolux Group · ${esc(settings().plantName)}${S.data.catalog?.contract?.number ? ` · contrato ${esc(S.data.catalog.contract.number)}` : ''}</span><span>Emitido em ${new Date().toLocaleString('pt-BR')} por ${esc(S.data.user.name)}</span></div>
-    <div class="sum"><table><tbody><tr><th>Gasto no período</th><td>${fmt.money(R.spendTotal)}</td></tr><tr><th>Média mensal</th><td>${fmt.money(R.spendTotal / A.months)}</td></tr><tr><th>Itens entregues</th><td>${fmt.n(R.qtyTotal)}</td></tr><tr><th>Pedidos / recusas</th><td>${R.requests.length} / ${R.declined.length}</td></tr></tbody></table></div>
-    <h2>Itens com maior saída e gasto</h2><table><thead><tr><th>#</th><th>Item</th><th>Código</th><th>Qtd.</th><th>Preço atual</th><th>Gasto</th><th>%</th></tr></thead><tbody>${R.top.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.short)}</td><td>${esc(itemById(x.id)?.code || '')}</td><td>${fmt.n(x.qty)}</td><td>${fmt.money(itemById(x.id)?.price)}</td><td>${fmt.money(x.spend)}</td><td>${R.spendTotal ? fmt.pct(x.spend / R.spendTotal) : ''}</td></tr>`).join('')}</tbody></table>
-    <h2>Gasto mensal${setIds.length !== R.itemIds.length ? ' · conjunto selecionado' : ''}</h2><table><thead><tr><th>Mês</th><th>Calçados (qtd.)</th><th>Uniformes (qtd.)</th>${setIds.map((id) => `<th>${esc(itemById(id)?.short || id)}</th>`).join('')}<th>Total</th></tr></thead><tbody>
-      ${R.months.map((m) => `<tr><td>${new Date(m.start).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' })}</td><td>${m.qtyFoot}</td><td>${m.qtyUni}</td>${setIds.map((id) => `<td>${m.spend[id] ? fmt.money(m.spend[id]) : '—'}</td>`).join('')}<td><b>${fmt.money(setIds.reduce((a, id) => a + (m.spend[id] || 0), 0))}</b></td></tr>`).join('')}</tbody></table>
-    <h2>Justificativas mais comuns</h2><table><thead><tr><th>Motivo</th><th>Pedidos</th><th>Exemplos (código · colaborador)</th></tr></thead><tbody>${R.reqCats.map((c) => `<tr><td>${esc(c.label)}</td><td>${c.list.length}</td><td style="font-size:7.5pt">${c.list.slice(0, 6).map((r) => `${esc(r.code)} · ${esc(r.userName)}`).join('; ')}</td></tr>`).join('')}</tbody></table>
-    <h2>Motivos de recusa mais comuns</h2><table><thead><tr><th>Motivo</th><th>Recusas</th><th>Exemplos (código · colaborador)</th></tr></thead><tbody>${R.decCats.map((c) => `<tr><td>${esc(c.label)}</td><td>${c.list.length}</td><td style="font-size:7.5pt">${c.list.slice(0, 6).map((r) => `${esc(r.code)} · ${esc(r.userName)}`).join('; ')}</td></tr>`).join('')}</tbody></table>`, 'landscape');
+  const contract = S.data.catalog?.contract || {};
+  const cats = (list, label) => `<table class="dt"><colgroup><col style="width:60mm"><col style="width:22mm"><col></colgroup><thead><tr><th>Motivo</th><th class="r">${label}</th><th>Exemplos (código · colaborador)</th></tr></thead><tbody>${list.length ? list.map((c) => `<tr><td>${esc(c.label)}</td><td class="r"><b>${c.list.length}</b></td><td class="small-t">${c.list.slice(0, 6).map((r) => `${esc(r.code)} · ${esc(r.userName)}`).join('; ')}</td></tr>`).join('') : '<tr><td colspan="3" class="muted-t">Nada no período.</td></tr>'}</tbody></table>`;
+  printDoc(`${docHead(`Análises de consumo · últimos ${A.months} meses`, [contract.number ? `contrato nº ${esc(contract.number)}` : '', contract.supplier ? esc(contract.supplier) : '', 'preços atuais do catálogo'], [
+      { l: 'Gasto no período', v: fmt.money(R.spendTotal), e: `${A.months} meses`, hl: true },
+      { l: 'Média mensal', v: fmt.money(R.spendTotal / A.months), e: 'gasto por mês' },
+      { l: 'Itens entregues', v: fmt.n(R.qtyTotal), e: `${fmt.n(R.qtyFootTotal)} calçados` },
+      { l: 'Pedidos', v: R.requests.length, e: 'feitos no período' },
+      { l: 'Recusas', v: R.declined.length, e: R.requests.length ? `${Math.round((R.declined.length / R.requests.length) * 100)}% dos pedidos` : '' },
+    ])}
+    <h2>Itens com maior saída e gasto</h2><table class="dt"><colgroup><col style="width:8mm"><col><col style="width:34mm"><col style="width:20mm"><col style="width:28mm"><col style="width:30mm"><col style="width:42mm"></colgroup><thead><tr><th class="c">#</th><th>Item</th><th>Código</th><th class="r">Qtd.</th><th class="r">Preço atual</th><th class="r">Gasto</th><th>% do gasto</th></tr></thead><tbody>${R.top.map((x, i) => { const pc = R.spendTotal ? x.spend / R.spendTotal : 0; return `<tr><td class="c muted-t">${i + 1}</td><td>${esc(x.short)}</td><td class="mono">${(() => { const it = itemById(x.id); return it?.code ? esc(it.code) : Object.keys(it?.codes || {}).length ? '<span class="muted-t">um por tamanho</span>' : '—'; })()}</td><td class="r"><b>${fmt.n(x.qty)}</b></td><td class="r">${fmt.money(itemById(x.id)?.price)}</td><td class="r">${fmt.money(x.spend)}</td><td><span class="bar-t"><i style="width:${Math.round(pc * 100)}%"></i></span>${R.spendTotal ? fmt.pct(pc) : ''}</td></tr>`; }).join('')}</tbody>
+      <tfoot><tr><td></td><td>Total</td><td></td><td class="r">${fmt.n(R.qtyTotal)}</td><td></td><td class="r">${fmt.money(R.spendTotal)}</td><td>100%</td></tr></tfoot></table>
+    <h2>Gasto mensal${setIds.length !== R.itemIds.length ? '<span>conjunto selecionado</span>' : ''}</h2><table class="dt${setIds.length > 6 ? ' dense' : ''}"><thead><tr><th>Mês</th><th class="r">Calçados</th><th class="r">Uniformes</th>${setIds.map((id) => `<th class="r">${esc(itemById(id)?.short || id)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>
+      ${R.months.map((m) => `<tr><td>${new Date(m.start).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' })}</td><td class="r">${m.qtyFoot || '—'}</td><td class="r">${m.qtyUni || '—'}</td>${setIds.map((id) => `<td class="r">${m.spend[id] ? fmt.money(m.spend[id]) : '<span class="muted-t">—</span>'}</td>`).join('')}<td class="r"><b>${fmt.money(setIds.reduce((a, id) => a + (m.spend[id] || 0), 0))}</b></td></tr>`).join('')}</tbody></table>
+    <h2>Justificativas mais comuns</h2>${cats(R.reqCats, 'Pedidos')}
+    <h2>Motivos de recusa mais comuns</h2>${cats(R.decCats, 'Recusas')}`, 'landscape');
 }
 
 boot().catch((e) => { console.error(e); app.innerHTML = `<div class="boot"><div class="empty">${icon('alert')}<b>Não foi possível iniciar</b><span>${esc(e.message)}</span></div></div>`; });
