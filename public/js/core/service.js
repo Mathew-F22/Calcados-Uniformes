@@ -14,9 +14,8 @@ export const DEFAULT_CATALOG = {
     { id: 'sapato_amarrar_especial', kind: 'footwear', label: 'Sapato composite de amarrar (especial)', short: 'Sapato de amarrar · especial', type: 'sapato', size: 'shoe', special: true, code: '1000410041', price: 249.9, active: true },
     { id: 'bota_amarrar_especial', kind: 'footwear', label: 'Bota composite de amarrar (especial)', short: 'Bota de amarrar · especial', type: 'bota', size: 'shoe', special: true, code: '1000410042', price: 279.9, active: true },
     // uniformes: código SAP por tamanho (lista de códigos SAP de 2026). access: all = todos · coord = só coordenadores · off = cadastrado, não liberado
-    // choice: peças do mesmo grupo são modelos alternativos; cada pessoa usa um só (definido no cadastro)
-    { id: 'camiseta_pcd', kind: 'uniform', label: 'Camiseta azul operador PCD', short: 'Camiseta azul PCD', size: 'shirt', color: '#1F4FA3', codes: { P: '5110000768', M: '5110000767', G: '5110000765', GG: '5110000766', XG: '5110003641', EG: '5110003642' }, code: '', price: 21.54, kitQty: 3, access: 'all', choice: 'camiseta_azul', active: true },
-    { id: 'camiseta', kind: 'uniform', label: 'Camiseta azul operador AL', short: 'Camiseta azul AL', size: 'shirt', color: '#2A5CB8', codes: { PP: '5110003764', P: '5110000027', M: '5110000028', G: '5110000751', GG: '5110000752', XG: '5110000753', EG: '5110003693' }, code: '', price: 19.38, kitQty: 3, access: 'all', choice: 'camiseta_azul', active: true },
+    { id: 'camiseta_pcd', kind: 'uniform', label: 'Camiseta azul operador PCD', short: 'Camiseta azul PCD', size: 'shirt', color: '#1F4FA3', codes: { P: '5110000768', M: '5110000767', G: '5110000765', GG: '5110000766', XG: '5110003641', EG: '5110003642' }, code: '', price: 21.54, kitQty: 3, access: 'all', active: true },
+    { id: 'camiseta', kind: 'uniform', label: 'Camiseta azul operador AL', short: 'Camiseta azul AL', size: 'shirt', color: '#2A5CB8', codes: { PP: '5110003764', P: '5110000027', M: '5110000028', G: '5110000751', GG: '5110000752', XG: '5110000753', EG: '5110003693' }, code: '', price: 19.38, kitQty: 3, access: 'all', active: true },
     { id: 'camiseta_coordenador', kind: 'uniform', label: 'Polo laranja coordenador', short: 'Polo laranja coordenador', size: 'shirt', color: '#EF6C00', codes: { P: '5110000758', M: '5110000757', G: '5110000755', GG: '5110000756', XG: '5110000759', EG: '5110003639' }, code: '', price: 29.39, access: 'coord', active: true },
     { id: 'camiseta_brigadista', kind: 'uniform', label: 'Camiseta vermelha brigada', short: 'Camiseta vermelha brigada', size: 'shirt', color: '#C62828', codes: { P: '5110000741', M: '5110000742', G: '5110000743', GG: '5110000744', XG: '5110000745', EG: '5110003631' }, code: '', price: 26.35, access: 'off', active: true },
     { id: 'jaqueta_coordenador', kind: 'uniform', label: 'Jaqueta laranja coordenador', short: 'Jaqueta laranja coordenador', size: 'shirt', color: '#E65100', codes: { XP: '5110003765', PP: '5110000986', P: '5110000961', M: '5110000962', G: '5110000963', GG: '5110000964', XG: '5110003721', EG: '5110000960' }, code: '', price: 100.27, access: 'off', active: true },
@@ -44,16 +43,14 @@ applyCatalog(DEFAULT_CATALOG);
 export const codeFor = (it, size) => (it && ((size && it.codes?.[String(size)]) || it.code)) || '';
 export const ACCESS_LABEL = { all: 'Liberado para todos', coord: 'Só coordenadores', off: 'Cadastrado, não liberado' };
 export const isCoordinator = (u) => !!u && (u.role === 'admin' || u.coordinator === true);
-// peças de uniforme que a pessoa pode pedir: liberadas para ela e, nos modelos alternativos, só o modelo do cadastro
+// peças de uniforme que a pessoa pode pedir (liberadas para todos ou, as de coordenação, para coordenadores)
 export function uniformsFor(u) {
   return UNIFORMS.filter((it) => {
     const access = it.access || 'all';
     if (access === 'off' || (access === 'coord' && !isCoordinator(u))) return false;
-    if (it.choice) { const pick = u?.uniformModels?.[it.choice]; if (pick && UNIFORMS.some((x) => x.id === pick && x.choice === it.choice)) return pick === it.id; }
     return true;
   });
 }
-export const choiceGroups = () => { const g = {}; UNIFORMS.forEach((it) => { if (it.choice && (it.access || 'all') !== 'off') (g[it.choice] ||= []).push(it); }); return g; };
 export const itemById = (id) => ALL_ITEMS.find((f) => f.id === id) || null;
 export const footwearById = (id) => ALL_ITEMS.find((f) => f.id === id && f.kind === 'footwear') || null;
 // preço de uma linha de pedido: o preço gravado no pedido, ou o preço atual do catálogo
@@ -749,7 +746,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       const before = { ...it };
       Object.assign(it, {
         label, short: String(p.short || '').trim().slice(0, 40) || label, code, price: Math.round(price * 100) / 100, size, active: p.active !== false, updatedAt: now(), updatedByName: user.name,
-        ...(kind === 'footwear' ? { type: p.type === 'bota' ? 'bota' : 'sapato', special: !!p.special } : { codes, access: ['all', 'coord', 'off'].includes(p.access) ? p.access : (it.access || 'all'), choice: p.choice === undefined ? (it.choice || null) : (p.choice ? 'camiseta_azul' : null), color: /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : (it.color || '#5B6472'), kitQty: Math.max(0, Math.min(10, Math.round(Number(p.kitQty ?? it.kitQty ?? 0)) || 0)) }),
+        ...(kind === 'footwear' ? { type: p.type === 'bota' ? 'bota' : 'sapato', special: !!p.special } : { codes, access: ['all', 'coord', 'off'].includes(p.access) ? p.access : (it.access || 'all'), color: /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : (it.color || '#5B6472'), kitQty: Math.max(0, Math.min(10, Math.round(Number(p.kitQty ?? it.kitQty ?? 0)) || 0)) }),
       });
       saveCatalog({ items, contract: c.contract });
       const priceNote = !created && before.price !== it.price ? ` · preço ${before.price ?? 0} → ${it.price}` : '';
@@ -957,10 +954,6 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         }
       }
       if (p.coordinator !== undefined && role === 'requester') { u.coordinator = !!p.coordinator; repo.put('users', u); }
-      if (p.uniformModels !== undefined && role === 'requester') {
-        const m = {}; Object.entries(p.uniformModels || {}).forEach(([g, id]) => { const it = itemById(id); if (it && it.choice === g) m[g] = id; });
-        u.uniformModels = m; repo.put('users', u);
-      }
       if (p.footwearModel !== undefined && role === 'requester') { u.footwearModel = footwearById(p.footwearModel) ? p.footwearModel : null; repo.put('users', u); }
       audit(user, created ? 'Cadastro criado' : 'Cadastro atualizado', `${name} · ${ROLE_LABEL[role]} · matrícula ${matricula}${owner && role === 'requester' ? ` · time de ${owner.name}` : ''}${p.password ? ' · senha definida' : ''}`);
       return { user: publicUser(u), tempPassword: temp, ownerChanged };
