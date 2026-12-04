@@ -1003,7 +1003,8 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         if ((u.ownerId || null) === owner.id) continue;
         Object.assign(u, { ownerId: owner.id, ownerRole: owner.role, ownerName: owner.name });
         repo.put('users', u); moved++;
-        ['requests', 'photos', 'sizeChanges'].forEach((c) => repo.all(c).filter((x) => x.userId === u.id).forEach((x) => { x.teamId = owner.id; if (c === 'requests') x.teamName = owner.name; repo.put(c, x); }));
+        // só os pedidos mudam de time: fotos e histórico de tamanhos não podem ser alterados pelas regras do banco
+        repo.all('requests').filter((x) => x.userId === u.id).forEach((x) => { x.teamId = owner.id; x.teamName = owner.name; repo.put('requests', x); });
       }
       if (moved) audit(user, 'Colaboradores transferidos', `${moved} colaborador${moved === 1 ? '' : 'es'} para ${owner.role === 'admin' ? 'o time de ' : ''}${owner.name}`);
       return { moved, skipped: list.length - moved };
