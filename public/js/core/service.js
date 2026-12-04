@@ -13,14 +13,18 @@ export const DEFAULT_CATALOG = {
     { id: 'bota_comum', kind: 'footwear', label: 'Bota composite comum', short: 'Bota comum', type: 'bota', size: 'shoe', code: '1000410032', price: 189.9, active: true },
     { id: 'sapato_amarrar_especial', kind: 'footwear', label: 'Sapato composite de amarrar (especial)', short: 'Sapato de amarrar · especial', type: 'sapato', size: 'shoe', special: true, code: '1000410041', price: 249.9, active: true },
     { id: 'bota_amarrar_especial', kind: 'footwear', label: 'Bota composite de amarrar (especial)', short: 'Bota de amarrar · especial', type: 'bota', size: 'shoe', special: true, code: '1000410042', price: 279.9, active: true },
-    { id: 'camiseta', kind: 'uniform', label: 'Camiseta azul · operador', short: 'Camiseta azul (operador)', size: 'shirt', color: '#1F4FA3', code: '1000520011', price: 32.5, kitQty: 3, active: true },
-    { id: 'camiseta_brigadista', kind: 'uniform', label: 'Camiseta vermelha · brigadista', short: 'Camiseta vermelha (brigadista)', size: 'shirt', color: '#C62828', code: '1000520012', price: 34.9, active: true },
-    { id: 'camiseta_coordenador', kind: 'uniform', label: 'Camiseta laranja · coordenador', short: 'Camiseta laranja (coordenador)', size: 'shirt', color: '#EF6C00', code: '1000520013', price: 34.9, active: true },
-    { id: 'calca', kind: 'uniform', label: 'Calça de brim', short: 'Calça', size: 'pants', color: '#37474F', code: '1000520021', price: 79.9, kitQty: 2, active: true },
+    // uniformes: código SAP por tamanho (lista de códigos SAP de 2026). access: all = todos · coord = só coordenadores · off = cadastrado, não liberado
+    { id: 'camiseta_pcd', kind: 'uniform', label: 'Camiseta azul operador PCD', short: 'Camiseta azul PCD', size: 'shirt', color: '#1F4FA3', codes: { P: '5110000768', M: '5110000767', G: '5110000765', GG: '5110000766', XG: '5110003641', EG: '5110003642' }, code: '', price: 21.54, kitQty: 3, access: 'all', active: true },
+    { id: 'camiseta', kind: 'uniform', label: 'Camiseta azul operador AL', short: 'Camiseta azul AL', size: 'shirt', color: '#2A5CB8', codes: { PP: '5110003764', P: '5110000027', M: '5110000028', G: '5110000751', GG: '5110000752', XG: '5110000753', EG: '5110003693' }, code: '', price: 19.38, kitQty: 3, access: 'all', active: true },
+    { id: 'camiseta_coordenador', kind: 'uniform', label: 'Polo laranja coordenador', short: 'Polo laranja coordenador', size: 'shirt', color: '#EF6C00', codes: { P: '5110000758', M: '5110000757', G: '5110000755', GG: '5110000756', XG: '5110000759', EG: '5110003639' }, code: '', price: 29.39, access: 'coord', active: true },
+    { id: 'camiseta_brigadista', kind: 'uniform', label: 'Camiseta vermelha brigada', short: 'Camiseta vermelha brigada', size: 'shirt', color: '#C62828', codes: { P: '5110000741', M: '5110000742', G: '5110000743', GG: '5110000744', XG: '5110000745', EG: '5110003631' }, code: '', price: 26.35, access: 'off', active: true },
+    { id: 'jaqueta_coordenador', kind: 'uniform', label: 'Jaqueta laranja coordenador', short: 'Jaqueta laranja coordenador', size: 'shirt', color: '#E65100', codes: { XP: '5110003765', PP: '5110000986', P: '5110000961', M: '5110000962', G: '5110000963', GG: '5110000964', XG: '5110003721', EG: '5110000960' }, code: '', price: 100.27, access: 'off', active: true },
+    { id: 'jaqueta_brigada', kind: 'uniform', label: 'Jaqueta vermelha brigada', short: 'Jaqueta vermelha brigada', size: 'shirt', color: '#B71C1C', codes: { XP: '5110003769', PP: '5110000990', P: '5110000854', M: '5110000855', G: '5110000856', GG: '5110000857', XG: '5110000858', EG: '5110000853' }, code: '', price: 104.41, access: 'off', active: true },
+    { id: 'calca', kind: 'uniform', label: 'Calça jeans', short: 'Calça jeans', size: 'pants', color: '#37474F', codes: { 34: '5110000724', 36: '5110000729', 38: '5110000730', 40: '5110000731', 42: '5110000732', 44: '5110000733', 46: '5110000734', 48: '5110000735', 50: '5110000736', 52: '5110000737', 54: '5110000738', 56: '5110000739', 58: '5110000740' }, code: '', price: 44.09, kitQty: 2, access: 'all', active: true },
   ],
   contract: { number: '', supplier: '', start: null, end: null, note: '' },
 };
-export const SIZE_KIND = { shoe: 'Calçado (nº)', shirt: 'Camiseta (PP a EG)', pants: 'Calça (36 a 60)', none: 'Tamanho único' };
+export const SIZE_KIND = { shoe: 'Calçado (nº)', shirt: 'Camiseta (XP a EG)', pants: 'Calça (34 a 60)', none: 'Tamanho único' };
 // listas vivas: o conteúdo muda quando o catálogo é carregado (os módulos que importam veem a mudança)
 export const ALL_ITEMS = [];
 export const FOOTWEAR = [];
@@ -35,6 +39,18 @@ export function applyCatalog(cat) {
   items.filter((x) => x.kind === 'uniform').forEach((x) => (PIECES[x.id] = x.short || x.label));
 }
 applyCatalog(DEFAULT_CATALOG);
+// código do item no tamanho da pessoa (uniformes têm um código SAP por tamanho)
+export const codeFor = (it, size) => (it && ((size && it.codes?.[String(size)]) || it.code)) || '';
+export const ACCESS_LABEL = { all: 'Liberado para todos', coord: 'Só coordenadores', off: 'Cadastrado, não liberado' };
+export const isCoordinator = (u) => !!u && (u.role === 'admin' || u.coordinator === true);
+// peças de uniforme que a pessoa pode pedir (liberadas para todos ou, as de coordenação, para coordenadores)
+export function uniformsFor(u) {
+  return UNIFORMS.filter((it) => {
+    const access = it.access || 'all';
+    if (access === 'off' || (access === 'coord' && !isCoordinator(u))) return false;
+    return true;
+  });
+}
 export const itemById = (id) => ALL_ITEMS.find((f) => f.id === id) || null;
 export const footwearById = (id) => ALL_ITEMS.find((f) => f.id === id && f.kind === 'footwear') || null;
 // preço de uma linha de pedido: o preço gravado no pedido, ou o preço atual do catálogo
@@ -43,7 +59,7 @@ export const itemPrice = (it) => (typeof it.unitPrice === 'number' ? it.unitPric
 export function defaultKit(u) {
   const prev = u?.uniformKit || null;
   const out = {};
-  UNIFORMS.forEach((it) => { const q = prev ? Number(prev[it.id] || 0) : Number(it.kitQty || 0); if (q > 0) out[it.id] = q; });
+  uniformsFor(u).forEach((it) => { const q = prev ? Number(prev[it.id] || 0) : Number(it.kitQty || 0); if (q > 0) out[it.id] = q; });
   return out;
 }
 // Relatório da remessa: total por peça e tamanho, com código, pessoas, preço e valor (congelado quando a campanha fecha)
@@ -57,7 +73,7 @@ export function shipmentReport(c, confirmations) {
     const size = it.size === 'none' ? 'Único' : (x.sizes?.[it.size] === SPECIAL ? `Especial${x.sizes?.[`${it.size}Note`] ? ` (${x.sizes[`${it.size}Note`]})` : ''}` : x.sizes?.[it.size] || 'Sem tamanho');
     const row = map.get(id) || { itemId: id, label: it.label, short: it.short || it.label, code: it.code || '', unitPrice: it.price || 0, sizeKind: it.size, qty: 0, people: 0, sizes: {} };
     row.qty += q; row.people += 1;
-    const sz = (row.sizes[size] ||= { size, qty: 0, people: 0 }); sz.qty += q; sz.people += 1;
+    const sz = (row.sizes[size] ||= { size, qty: 0, people: 0, code: codeFor(it, x.sizes?.[it.size]) }); sz.qty += q; sz.people += 1;
     map.set(id, row);
   }));
   const order = { shirt: SHIRT_SIZES, pants: PANTS_SIZES };
@@ -68,7 +84,7 @@ export function shipmentReport(c, confirmations) {
 export const itemKey = (it) => (it.piece === 'footwear' ? it.model : it.piece);
 export const SPECIAL = 'ESP';
 export const SHOE_SIZES = Array.from({ length: 16 }, (_, i) => String(33 + i)); // 33 a 48
-export const SHIRT_SIZES = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'EG'];
+export const SHIRT_SIZES = ['XP', 'PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'EG'];
 export const PANTS_SIZES = ['34', ...Array.from({ length: 13 }, (_, i) => String(36 + i * 2))]; // 34 a 60
 export const sizeLabel = (v, note) => (!v ? '—' : v === SPECIAL ? `Especial${note ? ` (${note})` : ''}` : v);
 
@@ -361,7 +377,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
     if (!(t > 0) || t > now() + 60000) throw new AppError('Informe a data da retirada (não pode estar no futuro).');
     const sz = target.sizes || {};
     let items;
-    if (kind === 'uniform') { const it = itemById(model) && itemById(model).kind === 'uniform' ? itemById(model) : (UNIFORMS.find((x) => x.size === 'shirt') || UNIFORMS[0] || { id: 'camiseta', label: 'Camiseta', size: 'shirt', price: 0 }); items = [{ piece: it.id, label: it.label, size: it.size === 'none' ? null : sz[it.size] || null, qty: 1, sapItem: null, unitPrice: it.price || 0, itemCode: it.code || '' }]; }
+    if (kind === 'uniform') { const it = itemById(model) && itemById(model).kind === 'uniform' ? itemById(model) : (UNIFORMS.find((x) => x.size === 'shirt') || UNIFORMS[0] || { id: 'camiseta', label: 'Camiseta', size: 'shirt', price: 0 }); items = [{ piece: it.id, label: it.label, size: it.size === 'none' ? null : sz[it.size] || null, qty: 1, sapItem: null, unitPrice: it.price || 0, itemCode: codeFor(it, it.size === 'none' ? null : sz[it.size]) }]; }
     else { const m = footwearById(model) || footwearById(target.footwearModel) || FOOTWEAR[0]; items = [{ piece: 'footwear', model: m.id, label: m.label, size: sz.shoe || null, sizeNote: sz.shoeNote || '', qty: 1, sapItem: null, unitPrice: m.price || 0, itemCode: m.code || '' }]; }
     const r = {
       id: randomId(10), code: `HIST-${randomId(2).toUpperCase()}`, kind: kind === 'uniform' ? 'uniform' : 'footwear', userId: target.id, userName: target.name, matricula: target.matricula,
@@ -486,13 +502,15 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       } else {
         const max = s.maxQtyPerPiece;
         items = [];
+        const allowed = uniformsFor(target);
         for (const it of UNIFORMS) {
           const q = Math.round(Number(p.qty?.[it.id] || 0));
+          if (q && !allowed.includes(it)) throw new AppError(`${it.label} não está liberada para ${onBehalf ? 'este colaborador' : 'você'}.`);
           if (!q) continue;
           if (q < 0 || q > max) throw new AppError(`Quantidade de ${it.label.toLowerCase()} deve ser de 1 a ${max}.`);
           const key = it.size === 'none' ? null : it.size;
           if (key && !sz[key]) throw new AppError(`Cadastre o tamanho de ${key === 'pants' ? 'calça' : key === 'shoe' ? 'calçado' : 'camiseta'} no perfil antes de pedir ${it.label.toLowerCase()}.`);
-          items.push({ piece: it.id, label: it.label, size: key ? sz[key] : null, sizeNote: key ? sz[`${key}Note`] || '' : '', qty: q, sapItem: null, unitPrice: it.price || 0, itemCode: it.code || '' });
+          items.push({ piece: it.id, label: it.label, size: key ? sz[key] : null, sizeNote: key ? sz[`${key}Note`] || '' : '', qty: q, sapItem: null, unitPrice: it.price || 0, itemCode: codeFor(it, key ? sz[key] : null) });
         }
         if (!items.length) throw new AppError('Escolha a quantidade de pelo menos uma peça.');
         extraordinary = true; extraReason = 'Uniforme: todo pedido é extraordinário';
@@ -711,6 +729,13 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       const price = p.price === '' || p.price == null ? 0 : Number(String(p.price).replace(',', '.'));
       if (!(price >= 0 && price < 100000)) throw new AppError('Preço inválido.');
       const size = kind === 'footwear' ? 'shoe' : (['shirt', 'pants', 'none'].includes(p.size) ? p.size : 'shirt');
+      const sizeList = size === 'shirt' ? SHIRT_SIZES : size === 'pants' ? PANTS_SIZES : [];
+      const codes = {};
+      if (kind === 'uniform') for (const [k, v] of Object.entries(p.codes || {})) {
+        const c2 = String(v || '').trim(); if (!c2 || !sizeList.includes(k)) continue;
+        if (!/^[A-Za-z0-9.-]{3,20}$/.test(c2)) throw new AppError(`Código do tamanho ${k} inválido: use de 3 a 20 letras ou números.`);
+        codes[k] = c2;
+      }
       if (items.some((x) => x.id !== p.id && x.active !== false && x.label.toLowerCase() === label.toLowerCase())) throw new AppError('Já existe um item ativo com esta descrição.');
       if (code && items.some((x) => x.id !== p.id && x.active !== false && x.code === code)) throw new AppError('Já existe um item ativo com este código.');
       let it = p.id ? items.find((x) => x.id === p.id) : null;
@@ -721,11 +746,11 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       const before = { ...it };
       Object.assign(it, {
         label, short: String(p.short || '').trim().slice(0, 40) || label, code, price: Math.round(price * 100) / 100, size, active: p.active !== false, updatedAt: now(), updatedByName: user.name,
-        ...(kind === 'footwear' ? { type: p.type === 'bota' ? 'bota' : 'sapato', special: !!p.special } : { color: /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : (it.color || '#5B6472'), kitQty: Math.max(0, Math.min(10, Math.round(Number(p.kitQty ?? it.kitQty ?? 0)) || 0)) }),
+        ...(kind === 'footwear' ? { type: p.type === 'bota' ? 'bota' : 'sapato', special: !!p.special } : { codes, access: ['all', 'coord', 'off'].includes(p.access) ? p.access : (it.access || 'all'), color: /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : (it.color || '#5B6472'), kitQty: Math.max(0, Math.min(10, Math.round(Number(p.kitQty ?? it.kitQty ?? 0)) || 0)) }),
       });
       saveCatalog({ items, contract: c.contract });
       const priceNote = !created && before.price !== it.price ? ` · preço ${before.price ?? 0} → ${it.price}` : '';
-      audit(user, created ? 'Item do catálogo criado' : 'Item do catálogo alterado', `${it.label}${it.code ? ` · código ${it.code}` : ''} · R$ ${it.price.toFixed(2)}${priceNote}${it.active ? '' : ' · inativo'}`);
+      audit(user, created ? 'Item do catálogo criado' : 'Item do catálogo alterado', `${it.label}${it.code ? ` · código ${it.code}` : ''}${Object.keys(it.codes || {}).length ? ` · ${Object.keys(it.codes).length} códigos por tamanho` : ''} · R$ ${it.price.toFixed(2)}${priceNote}${it.active ? '' : ' · inativo'}`);
       return { item: it, catalog: catalog() };
     },
     async deleteCatalogItem(user, { id }) {
@@ -830,7 +855,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         if (miss.length) throw new AppError(`Preencha antes de assinar: ${miss.join(', ')}.`);
         if (!p.acceptLock || !p.acceptData) throw new AppError('Leia e aceite as duas declarações antes de assinar.');
         var kit = {};
-        for (const it of UNIFORMS) { const q = Math.round(Number(p.kit?.[it.id] || 0)); if (q < 0 || q > 10) throw new AppError(`Quantidade de ${it.label.toLowerCase()} deve ser de 0 a 10.`); if (q) kit[it.id] = q; }
+        for (const it of uniformsFor(target)) { const q = Math.round(Number(p.kit?.[it.id] || 0)); if (q < 0 || q > 10) throw new AppError(`Quantidade de ${it.label.toLowerCase()} deve ser de 0 a 10.`); if (q) kit[it.id] = q; }
         if (!Object.keys(kit).length) throw new AppError('Informe as peças de uniforme que você usa nesta remessa.');
         const sig = String(p.signature || '');
         if (!/^data:image\/(png|jpeg|svg\+xml)[;,]/.test(sig) || sig.length < 200) throw new AppError('Falta a assinatura do colaborador.');
@@ -928,6 +953,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
           }
         }
       }
+      if (p.coordinator !== undefined && role === 'requester') { u.coordinator = !!p.coordinator; repo.put('users', u); }
       if (p.footwearModel !== undefined && role === 'requester') { u.footwearModel = footwearById(p.footwearModel) ? p.footwearModel : null; repo.put('users', u); }
       audit(user, created ? 'Cadastro criado' : 'Cadastro atualizado', `${name} · ${ROLE_LABEL[role]} · matrícula ${matricula}${owner && role === 'requester' ? ` · time de ${owner.name}` : ''}${p.password ? ' · senha definida' : ''}`);
       return { user: publicUser(u), tempPassword: temp, ownerChanged };
@@ -1137,7 +1163,7 @@ export async function seedDemo(repo, nowTs = Date.now()) {
     const sz = u.sizes;
     const items = kind === 'footwear'
       ? [{ piece: 'footwear', model: model || u.footwearModel, label: footwearById(model || u.footwearModel).label, size: sz.shoe, sizeNote: '', qty: 1, sapItem: null, unitPrice: footwearById(model || u.footwearModel).price, itemCode: footwearById(model || u.footwearModel).code }]
-      : Object.entries(qty || { calca: 1 }).map(([piece, q]) => { const it = itemById(piece); return { piece, label: it.label, size: it.size === 'pants' ? sz.pants : sz.shirt, sizeNote: it.size === 'pants' ? '' : sz.shirtNote || '', qty: q, sapItem: null, unitPrice: it.price, itemCode: it.code }; });
+      : Object.entries(qty || { calca: 1 }).map(([piece, q]) => { const it = itemById(piece); return { piece, label: it.label, size: it.size === 'pants' ? sz.pants : sz.shirt, sizeNote: it.size === 'pants' ? '' : sz.shirtNote || '', qty: q, sapItem: null, unitPrice: it.price, itemCode: codeFor(it, it.size === 'pants' ? sz.pants : sz.shirt) }; });
     const r = {
       id: randomId(10), code: `CU-${year}-${String(counter).padStart(4, '0')}`, kind, userId: u.id, userName: u.name, matricula: u.matricula, sector: u.sector, shift: u.shift,
       teamId: u.ownerId, teamName: u.ownerName, requestedBy: u.id, requestedByName: u.name, items, extraordinary: kind === 'uniform' || !!extraordinary,
