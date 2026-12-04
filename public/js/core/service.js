@@ -69,7 +69,7 @@ export const itemKey = (it) => (it.piece === 'footwear' ? it.model : it.piece);
 export const SPECIAL = 'ESP';
 export const SHOE_SIZES = Array.from({ length: 16 }, (_, i) => String(33 + i)); // 33 a 48
 export const SHIRT_SIZES = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'EG'];
-export const PANTS_SIZES = Array.from({ length: 13 }, (_, i) => String(36 + i * 2)); // 36 a 60
+export const PANTS_SIZES = ['34', ...Array.from({ length: 13 }, (_, i) => String(36 + i * 2))]; // 34 a 60
 export const sizeLabel = (v, note) => (!v ? '—' : v === SPECIAL ? `Especial${note ? ` (${note})` : ''}` : v);
 
 export const DECLARATION_TEXT =
@@ -131,6 +131,12 @@ export function tempPassword() {
   const words = ['bota', 'sapato', 'linha', 'turno', 'posto', 'malha', 'gola', 'passo'];
   const a = new Uint32Array(2); crypto.getRandomValues(a);
   return `${words[a[0] % words.length]}${String(1000 + (a[1] % 9000))}`;
+}
+// senha padrão do cadastro em lote: matrícula + iniciais do nome em maiúsculas, sem da/de/do/das/dos/e (João da Silva, 12345 -> 12345JS)
+const NAME_PARTICLES = ['da', 'de', 'do', 'das', 'dos', 'e'];
+export function initialsPassword(matricula, name) {
+  const ini = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).map((w) => w.replace(/[^A-Za-z]/g, '')).filter((w) => w && !NAME_PARTICLES.includes(w.toLowerCase())).map((w) => w[0].toUpperCase()).join('');
+  return `${String(matricula || '').trim()}${ini}`;
 }
 export function validatePassword(p) {
   if (!p || p.length < 6) throw new AppError('A senha precisa ter pelo menos 6 caracteres.');
@@ -925,6 +931,24 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       if (p.footwearModel !== undefined && role === 'requester') { u.footwearModel = footwearById(p.footwearModel) ? p.footwearModel : null; repo.put('users', u); }
       audit(user, created ? 'Cadastro criado' : 'Cadastro atualizado', `${name} · ${ROLE_LABEL[role]} · matrícula ${matricula}${owner && role === 'requester' ? ` · time de ${owner.name}` : ''}${p.password ? ' · senha definida' : ''}`);
       return { user: publicUser(u), tempPassword: temp, ownerChanged };
+    },
+
+    // gestor: passa vários colaboradores de uma vez para outro ADM (ou para o próprio gestor)
+    async transferUsers(user, { ids, ownerId }) {
+      requireManager(user);
+      const owner = ownerId ? repo.get('users', ownerId) : user;
+      if (!owner || !isStaff(owner) || owner.active === false) throw new AppError('Escolha um ADM ativo para receber os colaboradores.');
+      const list = [...new Set(ids || [])].map((id) => repo.get('users', id)).filter((u) => u && u.role === 'requester');
+      if (!list.length) throw new AppError('Selecione ao menos um colaborador.');
+      let moved = 0;
+      for (const u of list) {
+        if ((u.ownerId || null) === owner.id) continue;
+        Object.assign(u, { ownerId: owner.id, ownerRole: owner.role, ownerName: owner.name });
+        repo.put('users', u); moved++;
+        ['requests', 'photos', 'sizeChanges'].forEach((c) => repo.all(c).filter((x) => x.userId === u.id).forEach((x) => { x.teamId = owner.id; if (c === 'requests') x.teamName = owner.name; repo.put(c, x); }));
+      }
+      if (moved) audit(user, 'Colaboradores transferidos', `${moved} colaborador${moved === 1 ? '' : 'es'} para ${owner.role === 'admin' ? 'o time de ' : ''}${owner.name}`);
+      return { moved, skipped: list.length - moved };
     },
 
     async resetPassword(user, { id }) {

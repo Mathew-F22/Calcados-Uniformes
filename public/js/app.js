@@ -3,7 +3,7 @@ import {
   STATUS, ROLE_LABEL, SHIFTS, FOOTWEAR, footwearById, PIECES, SPECIAL, SHOE_SIZES, SHIRT_SIZES, PANTS_SIZES, sizeLabel, DECLARATION_TEXT,
   OPEN_STATUSES, footwearEligibility, footwearForecast, leadStats, stageAge, itemsLabel, addMonths, DAY, shipmentInfo, missingData, guessModel,
   TERM_LOCK_TITLE, TERM_LOCK_TEXT, TERM_DATA_TITLE, TERM_DATA_TEXT, campaignFor, uniformLocked,
-  UNIFORMS, ALL_ITEMS, itemById, itemPrice, itemKey, SIZE_KIND, defaultKit, shipmentReport,
+  UNIFORMS, ALL_ITEMS, itemById, itemPrice, itemKey, SIZE_KIND, defaultKit, shipmentReport, initialsPassword,
 } from './core/service.js';
 import { esc, $, $$, fmt, icon, initials, brandMark, toast, openWindow, confirmWindow, closeAllWindows, copyText, barChart, hbars, bindChart, gauge } from './ui.js';
 import { compressImage } from './photos.js';
@@ -610,24 +610,31 @@ const VIEWS = {
     const team = isManager() ? S.filters.team : 'all';
     const inTeam = (u) => team === 'all' || (team === 'direct' ? !admins().some((a) => a.id === u.ownerId) : u.ownerId === team);
     const shown = all.filter(inTeam).filter((u) => !q || `${u.name} ${u.matricula} ${u.sector} ${u.shift} ${u.workTeam || ''}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    const pick = isManager() ? (S.pick ||= new Set()) : null;
+    if (pick) [...pick].forEach((id) => { if (!all.some((u) => u.id === id)) pick.delete(id); });
+    const box = (u) => (pick ? `<td class="pick" data-action="pickUser" data-id="${u.id}" style="width:34px"><input type="checkbox" tabindex="-1" ${pick.has(u.id) ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--tint);pointer-events:none" aria-label="Selecionar ${esc(u.name)}"></td>` : '');
     const row = (u) => { const e = elig(u.id); const sz = u.sizes || {}; return `<tr data-action="openUser" data-id="${u.id}">
-      <td><b>${esc(u.name)}</b>${u.active === false ? ' <span class="pill cancelled">Inativo</span>' : ''}${u.locked ? ' <span class="pill declined">Bloqueado</span>' : ''}${u.mustChangePassword ? ' <span class="pill pending_adm">Senha provisória</span>' : ''}</td>
+      ${box(u)}<td><b>${esc(u.name)}</b>${u.active === false ? ' <span class="pill cancelled">Inativo</span>' : ''}${u.locked ? ' <span class="pill declined">Bloqueado</span>' : ''}${u.mustChangePassword ? ' <span class="pill pending_adm">Senha provisória</span>' : ''}</td>
       <td>${esc(u.matricula)}</td><td>${esc(u.sector || '—')}${u.shift ? ` · ${esc(u.shift)}` : ''}${u.workTeam ? ` · ${esc(u.workTeam)}` : ''}</td>
       <td class="r">${esc(sizeLabel(sz.shoe))}</td><td class="r">${esc(sz.shirt === SPECIAL ? 'Esp.' : sz.shirt || '—')}</td><td class="r">${esc(sz.pants === SPECIAL ? 'Esp.' : sz.pants || '—')}</td>
       <td>${e.lastAt ? fmt.dateY(e.lastAt) : '—'}</td><td>${e.open ? pill(e.open.status) : e.eligible ? '<span class="pill level-ok">Liberada</span>' : fmt.dateY(e.nextAt)}</td><td>${fmt.rel(u.lastLoginAt)}</td></tr>`; };
-    const head = '<thead><tr><th>Nome</th><th>Matrícula</th><th>Setor · turno · time</th><th class="r">Calçado</th><th class="r">Camiseta</th><th class="r">Calça</th><th>Última troca</th><th>Próxima troca</th><th>Último acesso</th></tr></thead>';
+    const allPicked = pick && shown.length && shown.every((u) => pick.has(u.id));
+    const head = `<thead><tr>${pick ? `<th data-action="pickAllUsers" style="width:34px;cursor:pointer"><input type="checkbox" tabindex="-1" ${allPicked ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--tint);pointer-events:none" aria-label="Selecionar todos"></th>` : ''}<th>Nome</th><th>Matrícula</th><th>Setor · turno · time</th><th class="r">Calçado</th><th class="r">Camiseta</th><th class="r">Calça</th><th>Última troca</th><th>Próxima troca</th><th>Último acesso</th></tr></thead>`;
     let body;
     if (isManager() && team === 'all') {
       const groups = [...admins().map((a) => ({ key: a.id, title: `Time de ${a.name}`, sub: `ADM · ${a.shift || ''}`, list: shown.filter((u) => u.ownerId === a.id) })),
         { key: 'direct', title: 'Direto com o gestor', sub: 'sem ADM responsável', list: shown.filter((u) => !admins().some((a) => a.id === u.ownerId)) }].filter((g) => g.list.length);
-      body = groups.map((g) => `<tbody><tr class="group-row"><td colspan="9"><div class="flex between"><span><b>${esc(g.title)}</b> <span class="muted small">· ${esc(g.sub)} · ${g.list.length} pessoa${g.list.length === 1 ? '' : 's'}</span></span>${g.key !== 'direct' ? `<button class="btn btn-sm btn-plain" data-action="openUser" data-id="${g.key}">Ver ADM</button>` : ''}</div></td></tr>${g.list.map(row).join('')}</tbody>`).join('');
+      body = groups.map((g) => `<tbody><tr class="group-row"><td colspan="10"><div class="flex between"><span><button class="btn btn-sm btn-plain" data-action="pickGroup" data-v="${g.key}" style="padding:0 6px 0 0">${g.list.every((u) => pick.has(u.id)) ? 'Desmarcar' : 'Marcar'}</button><b>${esc(g.title)}</b> <span class="muted small">· ${esc(g.sub)} · ${g.list.length} pessoa${g.list.length === 1 ? '' : 's'}</span></span>${g.key !== 'direct' ? `<button class="btn btn-sm btn-plain" data-action="openUser" data-id="${g.key}">Ver ADM</button>` : ''}</div></td></tr>${g.list.map(row).join('')}</tbody>`).join('');
     } else body = `<tbody>${shown.map(row).join('')}</tbody>`;
     const teamSel = isManager() ? `<select class="input" id="u-team" style="width:auto;min-width:200px"><option value="all">Todos os times</option>${admins().map((a) => `<option value="${a.id}" ${team === a.id ? 'selected' : ''}>Time de ${esc(a.name)}</option>`).join('')}<option value="direct" ${team === 'direct' ? 'selected' : ''}>Direto com o gestor</option></select>` : '';
     return {
       title: isAdmin() ? 'Meu time' : 'Colaboradores',
       sub: isAdmin() ? `${all.length} colaborador${all.length === 1 ? '' : 'es'} cadastrados por você` : `${all.length} colaboradores em ${admins().length} times de ADM + direto com o gestor`,
-      actions: `<button class="btn btn-sm" data-action="importPickups">${icon('download')}Importar retiradas</button><button class="btn btn-primary btn-sm" data-action="newUser">${icon('plus')}Novo colaborador</button>`,
+      actions: `${isManager() ? `<button class="btn btn-sm" data-action="importUsers">${icon('people')}Importar colaboradores</button>` : ''}<button class="btn btn-sm" data-action="importPickups">${icon('download')}Importar retiradas</button><button class="btn btn-primary btn-sm" data-action="newUser">${icon('plus')}Novo colaborador</button>`,
       html: `<div class="toolbar"><div class="search">${icon('search')}<input class="input" id="u-q" placeholder="Buscar por nome, matrícula, setor ou turno" value="${esc(S.filters.uq || '')}"></div>${teamSel}</div>
+        ${pick && pick.size ? `<div class="notice info" style="align-items:center;flex-wrap:wrap;gap:10px">${icon('people')}<span><b>${pick.size} selecionado${pick.size === 1 ? '' : 's'}</b></span>
+          <select class="input" id="u-to" style="width:auto;min-width:220px">${admins().filter((a) => a.active !== false).map((a) => `<option value="${a.id}">Time de ${esc(a.name)}</option>`).join('')}<option value="">Direto com o gestor</option></select>
+          <button class="btn btn-primary btn-sm" data-action="transferUsers">Transferir</button><button class="btn btn-sm btn-plain" data-action="clearPick">Limpar seleção</button></div>` : ''}
         <div class="table-wrap"><table class="data">${head}${body}</table></div>${shown.length ? '' : empty('people', 'Ninguém aqui', isAdmin() ? 'Cadastre o primeiro colaborador do seu time.' : 'Ajuste a busca ou o filtro.')}`,
       mount(root) {
         let t; $('#u-q', root).addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { S.filters.uq = e.target.value; renderSoft(); const x = $('#u-q'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); });
@@ -1389,6 +1396,30 @@ const ACTIONS = {
   },
 
   newUser(d) { userForm(null, { ownerId: d.owner }); },
+  importUsers() { importUsersWindow(); },
+  pickUser(d) { const p = (S.pick ||= new Set()); if (p.has(d.id)) p.delete(d.id); else p.add(d.id); renderSoft(); },
+  pickAllUsers() {
+    const p = (S.pick ||= new Set());
+    const ids = [...document.querySelectorAll('#page td.pick')].map((x) => x.dataset.id);
+    const all = ids.length && ids.every((id) => p.has(id));
+    ids.forEach((id) => (all ? p.delete(id) : p.add(id))); renderSoft();
+  },
+  pickGroup(d) {
+    const p = (S.pick ||= new Set());
+    const q = (S.filters.uq || '').toLowerCase();
+    const ids = requesters().filter((u) => (d.v === 'direct' ? !admins().some((a) => a.id === u.ownerId) : u.ownerId === d.v))
+      .filter((u) => !q || `${u.name} ${u.matricula} ${u.sector} ${u.shift} ${u.workTeam || ''}`.toLowerCase().includes(q)).map((u) => u.id);
+    const all = ids.every((id) => p.has(id));
+    ids.forEach((id) => (all ? p.delete(id) : p.add(id))); renderSoft();
+  },
+  clearPick() { S.pick?.clear(); renderSoft(); },
+  async transferUsers() {
+    const ids = [...(S.pick || [])]; if (!ids.length) return;
+    const to = $('#u-to')?.value || '';
+    const dest = to ? admins().find((a) => a.id === to) : null;
+    if (!(await confirmWindow({ title: 'Transferir colaboradores', message: `Passar <b>${ids.length} colaborador${ids.length === 1 ? '' : 'es'}</b> para ${dest ? `o time de <b>${esc(dest.name)}</b>` : '<b>direto com o gestor</b>'}? Os pedidos deles vão junto para o novo responsável.`, confirmLabel: 'Transferir' }))) return;
+    try { const r = await act('transferUsers', { ids, ownerId: to || null }); S.pick.clear(); renderSoft(); toast(`${r.moved} colaborador${r.moved === 1 ? '' : 'es'} transferido${r.moved === 1 ? '' : 's'}${r.skipped ? ` · ${r.skipped} já estava${r.skipped === 1 ? '' : 'm'} nesse time` : ''}`); } catch {}
+  },
   newRole(d) { userForm({ role: d.role, active: true }); },
 
   exportCsv() {
@@ -1777,6 +1808,72 @@ function shipmentWindow() {
         const v = $('#sh-d', win).value; if (!v) { $('#sh-e', win).textContent = 'Informe a data.'; return; }
         const ids = $$('[data-sh]', win).filter((x) => x.checked).map((x) => x.dataset.sh);
         try { const r = await act('registerShipment', { at: Math.min(new Date(`${v}T12:00:00`).getTime(), Date.now()), note: $('#sh-n', win).value, requestIds: ids }); close(); toast(`Remessa registrada · ${r.delivered} pedido(s) entregues`); } catch (e) { $('#sh-e', win).textContent = e.message; }
+      };
+    },
+  });
+}
+
+// ---------- Cadastro de colaboradores em lote (gestor) ----------
+function parsePeople(text) {
+  const lines = String(text || '').replace(/^﻿/, '').replace(/\r/g, '').split('\n').map((l, i) => ({ l: l.trim(), i: i + 1 })).filter((x) => x.l);
+  if (!lines.length) return [];
+  const sep = lines[0].l.includes(';') ? ';' : lines[0].l.includes('\t') ? '\t' : ',';
+  const cells = (l) => l.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+  const start = /nome|matr/i.test(lines[0].l) ? 1 : 0;
+  const size = (v, list) => { const x = String(v || '').trim().toUpperCase(); if (!x || /^N[ÃA]O/.test(x)) return null; if (x === 'ESP' || x.startsWith('ESPEC')) return SPECIAL; if (x === 'EXG') return 'EG'; return list.includes(x) ? x : undefined; };
+  return lines.slice(start).map(({ l, i }) => {
+    const c = cells(l);
+    const r = { line: i, name: c[0] || '', matricula: String(c[1] || '').replace(/\D/g, '') || String(c[1] || '').trim(), shirt: size(c[2], SHIRT_SIZES), pants: size(c[3], PANTS_SIZES), role: /adm/i.test(c[4] || '') ? 'admin' : 'requester', password: c[5] || '' };
+    if (!r.password) r.password = initialsPassword(r.matricula, r.name);
+    r.problem = r.name.length < 3 ? 'nome vazio' : !/^[A-Za-z0-9._-]{3,20}$/.test(r.matricula) ? 'matrícula inválida' : r.shirt === undefined ? `camiseta "${c[2]}" não existe no app` : r.pants === undefined ? `calça "${c[3]}" não existe no app` : '';
+    return r;
+  });
+}
+function importUsersWindow() {
+  openWindow({
+    title: 'Importar colaboradores', wide: true,
+    body: `<p class="muted small" style="margin:0">Cria o login de cada pessoa de uma vez. Quem já tem cadastro (mesma matrícula) é pulado, então pode importar o mesmo arquivo de novo sem duplicar. Todos entram <b>direto com o gestor</b>; depois marque e transfira para o time de cada ADM.</p>
+      <div class="notice info">${icon('info')}<span>Colunas, nesta ordem: <b>nome ; matrícula ; camiseta ; calça ; perfil ; senha</b><br>Perfil vazio = colaborador; escreva <b>ADM</b> para administrador. Senha vazia = matrícula + iniciais do nome em maiúsculas, sem da/de/do/das/dos/e (ex.: 12345 João da Silva → <code>12345JS</code>).</span></div>
+      <div class="flex" style="gap:10px;flex-wrap:wrap"><label class="btn btn-sm">${icon('doc')}Escolher arquivo CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" id="iu-f" style="display:none"></label></div>
+      <textarea class="input" id="iu-t" rows="8" style="font-family:var(--mono);font-size:12.5px" placeholder="nome;matricula;camiseta;calca;perfil;senha"></textarea>
+      <div id="iu-prev" class="small"></div><div class="error-text" id="iu-e"></div>`,
+    foot: `<button class="btn" data-close>Fechar</button><button class="btn btn-primary" id="iu-ok">${icon('people')}Cadastrar</button>`,
+    onMount(win) {
+      const t = $('#iu-t', win);
+      let busy = false;
+      const preview = () => {
+        const rows = parsePeople(t.value);
+        const known = new Set(S.data.users.map((u) => String(u.matricula)));
+        const bad = rows.filter((r) => r.problem), old = rows.filter((r) => !r.problem && known.has(r.matricula));
+        $('#iu-prev', win).innerHTML = rows.length ? `<b>${rows.length - bad.length - old.length} novo(s)</b> de ${rows.length} linha(s) · ${rows.filter((r) => r.role === 'admin').length} ADM${old.length ? ` · ${old.length} já cadastrado(s)` : ''}${bad.length ? `<br><span style="color:var(--bad)">${bad.slice(0, 8).map((r) => `linha ${r.line}: ${esc(r.problem)}`).join('<br>')}</span>` : ''}` : '';
+        return rows;
+      };
+      t.addEventListener('input', preview);
+      $('#iu-f', win).addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; t.value = await f.text(); preview(); });
+      $('#iu-ok', win).onclick = async () => {
+        if (busy) return;
+        const rows = preview(); if (!rows.length) { $('#iu-e', win).textContent = 'Cole ou escolha o arquivo com os colaboradores.'; return; }
+        const known = new Set(S.data.users.map((u) => String(u.matricula)));
+        // ADMs primeiro, para já existirem quando os colaboradores forem transferidos
+        const todo = rows.filter((r) => !r.problem && !known.has(r.matricula)).sort((a, b) => (a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1));
+        if (!todo.length) { $('#iu-e', win).textContent = 'Nenhum cadastro novo para criar.'; return; }
+        busy = true; const btn = $('#iu-ok', win); btn.disabled = true; $('#iu-e', win).textContent = '';
+        let ok = 0, stop = null; const errors = [];
+        for (const r of todo) {
+          $('#iu-prev', win).innerHTML = `Cadastrando ${ok + errors.length + 1} de ${todo.length}: ${esc(r.name)}…`;
+          try {
+            await S.api.call('saveUser', { name: r.name, matricula: r.matricula, role: r.role, password: r.password, requireChange: false, active: true, ...(r.role === 'requester' ? { sizes: { shirt: r.shirt, pants: r.pants, ...(r.shirt === SPECIAL ? { shirtNote: 'Medida a confirmar' } : {}), ...(r.pants === SPECIAL ? { pantsNote: 'Medida a confirmar' } : {}) } } : {}) });
+            ok++;
+          } catch (e) {
+            if (e.status === 423 || e.status === 0 || e.status === 401) { stop = e.message; break; }
+            errors.push({ line: r.line, message: `${r.name}: ${e.message}` });
+          }
+        }
+        await refresh().catch(() => {}); renderSoft();
+        const left = todo.length - ok - errors.length;
+        $('#iu-prev', win).innerHTML = `<div class="notice ${errors.length || stop ? 'warn' : 'info'}">${icon(errors.length || stop ? 'alert' : 'checkCircle')}<span><b>${ok} cadastro(s) criado(s).</b>${stop ? `<br>Parou: ${esc(stop)} Faltam ${left}. Importe o mesmo arquivo de novo mais tarde: quem já entrou é pulado.` : ''}${errors.length ? `<br>${errors.length} não entraram:<br>${errors.slice(0, 12).map((x) => `linha ${x.line}: ${esc(x.message)}`).join('<br>')}` : ''}</span></div>`;
+        if (ok) toast(`${ok} colaborador(es) cadastrado(s)`);
+        busy = false; btn.disabled = false;
       };
     },
   });
