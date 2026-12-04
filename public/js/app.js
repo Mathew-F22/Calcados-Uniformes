@@ -708,6 +708,9 @@ const VIEWS = {
         row('c-red', 'alert', 'Colaboradores com dados faltando', 'Quem ainda não tem tamanho, modelo, time, linha ou turno', 'data-action="docMissing"', `${missing}`),
         row('c-gray', 'gear', 'Escolher colunas e filtros', 'Só calçado, só uniforme, por turno, por linha…', 'data-go="tamanhos"'),
       ]));
+      groups.push(group('Uniformes', [
+        row('c-navy', 'clipboard', 'Relatório consolidado da remessa', 'Todos os uniformes liberados por modelo e tamanho, com código SAP, preço, montante geral, cadastrados e assinaturas', 'data-action="printConsolidated"'),
+      ]));
       if (camp) groups.push(group(`Remessa ${esc(camp.code || '')}`, [
         row('c-blue', 'printer', 'Relatório + lista de assinaturas', 'Os dois documentos complementares da remessa, juntos', `data-action="printShipmentDocs" data-id="${camp.id}"`),
         row('c-indigo', 'clipboard', 'Relatório de remessa de uniformes', 'Peças, tamanhos, código do item, pessoas, preço e total', `data-action="printShipmentReport" data-id="${camp.id}"`),
@@ -1495,6 +1498,7 @@ const ACTIONS = {
     if (await confirmWindow({ title: 'Encerrar campanha', message: `Encerrar “${esc(c.title)}”? A lista de assinaturas e o relatório da remessa fecham juntos: ninguém mais assina, as quantidades e os preços do relatório ficam congelados, e camiseta e calça deixam de ficar travadas.`, confirmLabel: 'Encerrar' })) await act('closeCampaign', { id: c.id }, 'Campanha encerrada').catch(() => {});
   },
   printSignatures(d) { printSignatures(d.id); },
+  printConsolidated() { printDoc(consolidatedReportHTML(), 'portrait'); },
   printShipmentReport(d) { const h = shipmentReportHTML(d.id); if (h) printDoc(h, 'portrait'); },
   printShipmentDocs(d) { printShipmentDocs(d.id); },
   censusStart(d) { const C = censusState(); C.ids = censusPeople().map((u) => u.id); C.idx = Math.max(0, d.id ? C.ids.indexOf(d.id) : C.ids.findIndex((id) => !censusSigned(id))); if (C.idx < 0) C.idx = 0; if (d.camp !== undefined) C.campaignId = d.camp; go('recenseador'); renderSoft(); window.scrollTo(0, 0); },
@@ -1708,9 +1712,14 @@ function pastPickupForm(u) {
 
 // ---------- Impressão (impressora ou "Salvar como PDF") ----------
 function printDoc(html, orientation = 'portrait') {
-  $('#print-root').innerHTML = `<style>@media print { @page { size: A4 ${orientation}; margin: 0; } }</style><div class="print-doc">${html}</div>`;
+  const now = new Date().toLocaleString('pt-BR');
+  // papel timbrado: marca, sistema e unidade no topo; emissão e uso interno no fim
+  const letter = `<header class="doc-letter"><div class="dl-brand">${brandMark(30).replace(/url\(#bm-g\)/g, "#0B3A78")}<div><b>Electrolux Group</b><span>Segurança do Trabalho · Calçados e Uniformes</span></div></div><div class="dl-plant"><b>${esc(settings().plantName || '')}</b><span>Documento de uso interno</span></div></header>`;
+  const foot = `<footer class="doc-foot"><span>Emitido em ${now} por ${esc(S.data.user.name)} (${esc(ROLE_LABEL[S.data.user.role] || '')})</span><span>Calçados e Uniformes · Electrolux Group</span></footer>`;
+  const doc = `${letter}${html}${foot}`;
+  $('#print-root').innerHTML = `<style>@media print { @page { size: A4 ${orientation}; margin: 11mm 11mm 12mm; } .print-doc { padding: 0 !important; } }</style><div class="print-doc ${orientation}">${doc}</div>`;
   const title = (html.match(/<h1>([\s\S]*?)<\/h1>/) || [])[1]?.replace(/<[^>]+>/g, '') || 'Documento';
-  showDocument(title, `<div class="ql-page"><div class="print-doc">${html}</div></div>`, 'A4 · pronto para imprimir ou salvar em PDF');
+  showDocument(title, `<div class="ql-page ${orientation === 'landscape' ? 'land' : ''}"><div class="print-doc ${orientation}">${doc}</div></div>`, `A4 ${orientation === 'landscape' ? 'paisagem' : 'retrato'} · pronto para imprimir ou salvar em PDF`);
 }
 // Visualizador (estilo Quick Look): mostra o documento dentro do app; o botão abre a impressão do sistema
 function showDocument(title, pagesHTML, info) {
@@ -2104,6 +2113,86 @@ async function printSignatures(id) { const h = await signaturesHTML(id); if (h) 
 async function printShipmentDocs(id) {
   const a = shipmentReportHTML(id); const b = await signaturesHTML(id);
   if (a && b) printDoc(`${a}<div style="page-break-before:always"></div>${b}`, 'portrait');
+}
+// Relatório consolidado da remessa: todos os uniformes liberados, por modelo e tamanho, com código, preço e montante.
+// Quem assinou entra com as peças e os tamanhos confirmados; quem não assinou entra pela previsão (tamanhos do cadastro × quantidade padrão).
+function consolidatedReportHTML() {
+  const camp = (S.data.campaigns || []).find((x) => x.status === 'open') || (S.data.campaigns || [])[0] || null;
+  const st = camp ? campaignStats(camp) : null;
+  const people = requesters().filter((u) => u.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+  const items = UNIFORMS.filter((it) => (it.access || 'all') !== 'off' && it.size !== 'none');
+  const order = { shirt: SHIRT_SIZES, pants: PANTS_SIZES };
+  const grid = new Map(items.map((it) => [it.id, new Map()]));
+  const cell = (it, size) => { const g = grid.get(it.id); if (!g.has(size)) g.set(size, { signed: 0, forecast: 0, people: 0 }); return g.get(size); };
+  const teams = new Map();
+  let signedPeople = 0, noSize = 0;
+  people.forEach((u) => {
+    const x = st?.byUser.get(u.id) || null;
+    if (x) signedPeople++;
+    const sizes = x?.sizes || u.sizes || {};
+    const kit = x ? (x.kit || {}) : defaultKit(u);
+    const owner = admins().find((a) => a.id === u.ownerId);
+    const tk = owner ? owner.id : 'direct';
+    const t = teams.get(tk) || { name: owner ? `Time de ${owner.name}` : 'Direto com o gestor', total: 0, signed: 0, qty: 0, value: 0 };
+    t.total++; if (x) t.signed++;
+    if (!sizes.shirt || !sizes.pants) noSize++;
+    items.forEach((it) => {
+      const q = Number(kit[it.id] || 0); if (!q) return;
+      const raw = sizes[it.size];
+      const size = !raw ? 'Sem tamanho' : raw === SPECIAL ? 'Especial' : String(raw);
+      const c = cell(it, size); if (x) c.signed += q; else c.forecast += q; c.people++;
+      t.qty += q; t.value += q * (it.price || 0);
+    });
+    teams.set(tk, t);
+  });
+  const rank = (it, z) => { const i = (order[it.size] || []).indexOf(z); return i < 0 ? 999 + (z === 'Especial' ? 0 : 1) : i; };
+  let gQty = 0, gSigned = 0, gValue = 0;
+  const blocks = items.map((it) => {
+    const g = grid.get(it.id);
+    const sizes = [...new Set([...Object.keys(it.codes || {}), ...g.keys()])].sort((a, b) => rank(it, a) - rank(it, b));
+    let sq = 0, ss = 0, sv = 0;
+    const rows = sizes.map((z) => {
+      const c = g.get(z) || { signed: 0, forecast: 0, people: 0 };
+      const q = c.signed + c.forecast; const v = q * (it.price || 0); sq += q; ss += c.signed; sv += v;
+      const code = it.codes?.[z] || '';
+      return `<tr class="${q ? '' : 'zero'}"><td class="c"><b>${esc(z)}</b></td><td class="mono">${code ? esc(code) : '<span class="warn-t">sem código</span>'}</td><td class="r">${c.people || '—'}</td><td class="r">${c.signed || '—'}</td><td class="r">${c.forecast || '—'}</td><td class="r"><b>${q || '—'}</b></td><td class="r">${fmt.money(it.price)}</td><td class="r">${q ? fmt.money(v) : '—'}</td></tr>`;
+    }).join('');
+    gQty += sq; gSigned += ss; gValue += sv;
+    return { it, sq, sv, html: `<section class="doc-block"><div class="blk-head"><span class="swatch" style="background:${esc(it.color || '#5B6472')}"></span><b>${esc(it.label)}</b><span>${it.access === 'coord' ? 'só coordenadores · ' : ''}${it.brand ? `${esc(it.brand)} · ` : ''}preço unitário ${fmt.money(it.price)}</span></div>
+      <table class="grid-t"><thead><tr><th class="c">Tamanho</th><th>Código SAP</th><th class="r">Colab.</th><th class="r">Qtd. assinada</th><th class="r">Qtd. prevista</th><th class="r">Qtd. total</th><th class="r">Preço unit.</th><th class="r">Valor</th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td colspan="3">Subtotal · ${esc(it.short || it.label)}</td><td class="r">${ss}</td><td class="r">${sq - ss}</td><td class="r">${sq}</td><td></td><td class="r">${fmt.money(sv)}</td></tr></tfoot></table></section>` };
+  });
+  const total = people.length;
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+  const contract = S.data.catalog?.contract || {};
+  const missingCodes = items.reduce((a, it) => a + [...(grid.get(it.id)?.entries() || [])].filter(([z, c]) => c.signed + c.forecast > 0 && !it.codes?.[z]).length, 0);
+  return `<h1>Relatório consolidado da remessa de uniformes</h1>
+    <div class="doc-sub">${camp ? `Campanha <b>${esc(camp.code || '')}</b> · ${esc(camp.title)} · ${camp.status === 'open' ? `aberta, data limite ${fmt.dateY(camp.deadline)}` : `encerrada em ${fmt.dateY(camp.closedAt)}`}${camp.sapOrder ? ` · pedido SAP <b>${esc(camp.sapOrder)}</b>` : ''}` : 'Sem campanha de remessa aberta: as quantidades são a previsão a partir do cadastro'}${isAdmin() ? ` · time de ${esc(S.data.user.name)}` : ''}</div>
+    <div class="kpis">
+      <div><span>Colaboradores cadastrados</span><b>${total}</b><em>ativos${isAdmin() ? ' no seu time' : ''}</em></div>
+      <div><span>Assinaram o termo</span><b>${signedPeople}</b><em>${pct(signedPeople, total)} do total</em></div>
+      <div><span>Faltam assinar</span><b>${total - signedPeople}</b><em>${camp ? 'entram pela previsão' : 'sem campanha aberta'}</em></div>
+      <div><span>Peças na remessa</span><b>${fmt.n(gQty)}</b><em>${fmt.n(gSigned)} confirmadas</em></div>
+      <div class="hl"><span>Montante geral</span><b>${fmt.money(gValue)}</b><em>preços do contrato</em></div>
+    </div>
+    <h2>Resumo por modelo</h2>
+    <table class="grid-t"><thead><tr><th>Modelo</th><th>Quem pode pedir</th><th class="r">Preço unit.</th><th class="r">Qtd. total</th><th class="r">Valor</th><th class="r">% do montante</th></tr></thead><tbody>
+      ${blocks.map((b) => `<tr><td><span class="swatch" style="background:${esc(b.it.color || '#5B6472')}"></span>${esc(b.it.label)}</td><td>${esc(ACCESS_LABEL[b.it.access || 'all'])}</td><td class="r">${fmt.money(b.it.price)}</td><td class="r"><b>${b.sq}</b></td><td class="r">${fmt.money(b.sv)}</td><td class="r">${pct(b.sv, gValue)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="3">Montante geral</td><td class="r">${gQty}</td><td class="r">${fmt.money(gValue)}</td><td class="r">100%</td></tr></tfoot></table>
+    ${isManager() && teams.size ? `<h2>Por time</h2><table class="grid-t"><thead><tr><th>Time</th><th class="r">Cadastrados</th><th class="r">Assinaram</th><th class="r">Faltam</th><th class="r">Peças</th><th class="r">Valor</th></tr></thead><tbody>
+      ${[...teams.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => `<tr><td>${esc(t.name)}</td><td class="r">${t.total}</td><td class="r">${t.signed} <span class="muted-t">(${pct(t.signed, t.total)})</span></td><td class="r">${t.total - t.signed}</td><td class="r">${t.qty}</td><td class="r">${fmt.money(t.value)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td>Total</td><td class="r">${total}</td><td class="r">${signedPeople}</td><td class="r">${total - signedPeople}</td><td class="r">${gQty}</td><td class="r">${fmt.money(gValue)}</td></tr></tfoot></table>` : ''}
+    <h2>Grade por modelo e tamanho</h2>
+    ${blocks.map((b) => b.html).join('')}
+    <div class="doc-total"><span>Montante geral da remessa</span><b>${fmt.money(gValue)}</b><em>${fmt.n(gQty)} peças · ${signedPeople} de ${total} colaboradores assinaram o termo</em></div>
+    <h2>Observações</h2>
+    <ul class="doc-notes">
+      <li><b>Qtd. assinada</b>: peças e tamanhos confirmados pelo colaborador ao assinar o termo${camp ? ` da campanha ${esc(camp.code || '')}` : ''}. <b>Qtd. prevista</b>: quem ainda não assinou entra com os tamanhos do cadastro e a quantidade padrão de cada peça no catálogo.</li>
+      ${noSize ? `<li>${noSize} colaborador${noSize === 1 ? '' : 'es'} sem tamanho de camiseta ou calça no cadastro: as peças aparecem na linha “Sem tamanho”.</li>` : ''}
+      ${missingCodes ? `<li>${missingCodes} combinação(ões) de modelo e tamanho com peças e <b>sem código SAP</b> no catálogo: confira antes de emitir o pedido.</li>` : ''}
+      <li>Preços unitários do catálogo${contract.number ? `, contrato nº ${esc(contract.number)}${contract.supplier ? ` (${esc(contract.supplier)})` : ''}${contract.end ? `, vigente até ${fmt.dateY(contract.end)}` : ''}` : ''}. Itens cadastrados e não liberados ficam fora deste relatório.</li>
+    </ul>
+    <div class="sign"><div>Elaborado por<br><b>${esc(S.data.user.name)}</b></div><div>Aprovação · Gestão</div><div>Compras</div></div>`;
 }
 function shipmentReportHTML(id) {
   const c = (S.data.campaigns || []).find((x) => x.id === id); if (!c) return '';

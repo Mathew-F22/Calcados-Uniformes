@@ -496,18 +496,53 @@ table.data tr.dist-total td { background: var(--surface-2); border-top: 2px soli
 @media (max-width: 560px) { .size-tile b { font-size: 20px; } .model-grid { grid-template-columns: 1fr 1fr; } }
 
 /* documentos impressos (também usados no visualizador) */
-.print-doc { padding: 12mm 12mm; font: 9.5pt var(--font); color: #000; }
-.print-doc h1 { font-size: 15pt; margin: 0 0 2mm; }
-.print-doc .meta { font-size: 8.5pt; color: #444; margin-bottom: 5mm; display: flex; justify-content: space-between; gap: 6mm; }
-.print-doc table { width: 100%; border-collapse: collapse; margin-bottom: 6mm; }
-.print-doc th, .print-doc td { border: 0.3mm solid #999; padding: 1.4mm 2mm; text-align: left; }
-.print-doc th { background: #EAEEF2; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 8.5pt; }
+.print-doc { --ink: #0B1F3A; --navy: #0B3A78; --rule: #C9D2DE; --soft: #F2F5F9; --mut: #5B6778;
+  padding: 11mm 11mm 12mm; font: 9pt/1.4 var(--font); color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.print-doc .doc-letter { display: flex; justify-content: space-between; align-items: center; gap: 8mm; padding-bottom: 3mm; margin-bottom: 5mm; border-bottom: 0.6mm solid var(--navy); }
+.print-doc .dl-brand { display: flex; align-items: center; gap: 3mm; }
+.print-doc .dl-brand b, .print-doc .dl-plant b { display: block; font-size: 10.5pt; letter-spacing: -0.01em; }
+.print-doc .dl-brand span, .print-doc .dl-plant span { display: block; font-size: 7.5pt; color: var(--mut); text-transform: uppercase; letter-spacing: 0.06em; }
+.print-doc .dl-plant { text-align: right; }
+.print-doc h1 { font-size: 16pt; line-height: 1.2; margin: 0 0 1.5mm; color: var(--navy); letter-spacing: -0.015em; }
+.print-doc .doc-sub { font-size: 8.5pt; color: var(--mut); margin-bottom: 5mm; }
+.print-doc .meta { font-size: 8pt; color: var(--mut); margin-bottom: 2mm; display: flex; justify-content: space-between; gap: 6mm; }
+.print-doc .meta + :not(.meta) { margin-top: 3mm; }
+.print-doc h2 { font-size: 10pt; margin: 6mm 0 2mm; padding: 1.2mm 0 1.2mm 2.5mm; border-left: 1mm solid var(--navy); color: var(--navy); text-transform: uppercase; letter-spacing: 0.04em; page-break-after: avoid; }
+.print-doc table { width: 100%; border-collapse: collapse; margin-bottom: 5mm; font-variant-numeric: tabular-nums; }
+.print-doc th, .print-doc td { border: 0; border-bottom: 0.25mm solid var(--rule); padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+.print-doc th { background: var(--soft); color: var(--navy); font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 0.4mm solid var(--navy); }
+.print-doc tbody tr:nth-child(even) td { background: #FAFBFD; }
+.print-doc tfoot td { font-weight: 700; background: var(--soft); border-top: 0.4mm solid var(--navy); border-bottom: 0.4mm solid var(--navy); }
 .print-doc tr { page-break-inside: avoid; }
-.print-doc h2 { font-size: 11pt; margin: 4mm 0 2mm; }
+.print-doc .r { text-align: right; } .print-doc .c { text-align: center; }
+.print-doc .mono { font-family: var(--mono, ui-monospace, monospace); font-size: 8.5pt; letter-spacing: 0.02em; }
+.print-doc tr.zero td { color: #9AA4B2; }
+.print-doc .warn-t { color: #B3261E; font-size: 7.5pt; font-weight: 600; }
+.print-doc .muted-t { color: var(--mut); font-weight: 400; }
+.print-doc .swatch { display: inline-block; width: 2.6mm; height: 2.6mm; border-radius: 0.6mm; margin-right: 1.8mm; vertical-align: -0.2mm; }
+.print-doc .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2.5mm; margin: 0 0 5mm; }
+.print-doc .kpis > div { border: 0.25mm solid var(--rule); border-radius: 1.5mm; padding: 2.5mm 3mm; background: #fff; }
+.print-doc .kpis span { display: block; font-size: 7pt; color: var(--mut); text-transform: uppercase; letter-spacing: 0.05em; }
+.print-doc .kpis b { display: block; font-size: 15pt; line-height: 1.25; color: var(--ink); }
+.print-doc .kpis em { display: block; font-style: normal; font-size: 7.5pt; color: var(--mut); }
+.print-doc .kpis .hl { background: var(--navy); border-color: var(--navy); }
+.print-doc .kpis .hl span, .print-doc .kpis .hl em { color: #C9D8EE; } .print-doc .kpis .hl b { color: #fff; }
+.print-doc .doc-block { page-break-inside: avoid; margin-bottom: 4mm; }
+.print-doc .blk-head { display: flex; align-items: baseline; gap: 2mm; padding: 1.5mm 0; }
+.print-doc .blk-head b { font-size: 10pt; } .print-doc .blk-head > span:last-child { margin-left: auto; font-size: 8pt; color: var(--mut); }
+.print-doc .blk-head + table { margin-bottom: 2mm; }
+.print-doc .doc-total { display: flex; align-items: baseline; gap: 4mm; flex-wrap: wrap; padding: 4mm 5mm; margin: 4mm 0 2mm; background: var(--navy); color: #fff; border-radius: 1.5mm; page-break-inside: avoid; }
+.print-doc .doc-total span { font-size: 9pt; text-transform: uppercase; letter-spacing: 0.06em; color: #C9D8EE; }
+.print-doc .doc-total b { font-size: 18pt; margin-left: auto; }
+.print-doc .doc-total em { flex-basis: 100%; font-style: normal; font-size: 8pt; color: #C9D8EE; text-align: right; }
+.print-doc .doc-notes { margin: 0 0 4mm; padding-left: 5mm; font-size: 8pt; color: #333; } .print-doc .doc-notes li { margin-bottom: 1mm; }
+.print-doc .doc-foot { display: flex; justify-content: space-between; gap: 6mm; margin-top: 8mm; padding-top: 2mm; border-top: 0.25mm solid var(--rule); font-size: 7pt; color: var(--mut); }
 .print-doc .sum { display: flex; gap: 6mm; flex-wrap: wrap; }
 .print-doc .sum table { width: auto; min-width: 45mm; }
-.print-doc .sign { margin-top: 14mm; display: flex; gap: 20mm; }
-.print-doc .sign div { border-top: 0.3mm solid #000; padding-top: 1.5mm; width: 70mm; font-size: 8.5pt; }
+.print-doc .sum th { text-transform: none; letter-spacing: 0; font-size: 8pt; background: var(--soft); border-bottom: 0.25mm solid var(--rule); }
+.print-doc .sign { margin-top: 14mm; display: flex; gap: 12mm; page-break-inside: avoid; }
+.print-doc .sign div { border-top: 0.3mm solid var(--ink); padding-top: 1.5mm; flex: 1; max-width: 70mm; font-size: 8pt; color: var(--mut); }
+.print-doc .sign div b { color: var(--ink); font-weight: 600; }
 
 /* ---------- Remessas, assinaturas, recenseador e etiquetas ---------- */
 @media (min-width: 861px) { .mobile-only-card { display: none; } }
@@ -680,6 +715,7 @@ button.card.kpi:hover { transform: translateY(-1px); box-shadow: var(--shadow-2)
 .ql-title span { font-size: 12px; color: var(--fg-3); }
 .ql-body { flex: 1; overflow: auto; padding: 20px 16px 40px; -webkit-overflow-scrolling: touch; }
 .ql-zoom { width: 210mm; margin: 0 auto; display: grid; gap: 18px; }
+.ql-page.land { width: 297mm; min-height: 210mm; }
 .ql-page, .ql .label-page { background: #fff; color: #000; width: 210mm; min-height: 297mm; box-shadow: 0 8px 30px rgba(4, 30, 65, .18), 0 0 0 .5px rgba(4, 30, 65, .12); border-radius: 2px; }
 .ql .label-page { height: 296mm; }
 .ql-hint { text-align: center; font-size: 12.5px; color: var(--fg-3); margin: 0 0 14px; }
