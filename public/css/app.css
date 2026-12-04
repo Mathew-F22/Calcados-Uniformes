@@ -688,3 +688,4 @@ button.card.kpi:hover { transform: translateY(-1px); box-shadow: var(--shadow-2)
 /* Central de impressão */
 .doc-hero { display: flex; gap: 14px; align-items: center; }
 @media (max-width: 640px) { .ql-title span { display: none; } }
+.model small svg { width: 13px !important; height: 13px !important; display: inline-block; vertical-align: -2px; margin: 0 2px 0 0; }
