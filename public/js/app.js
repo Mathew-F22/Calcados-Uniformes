@@ -4,7 +4,7 @@ import {
   OPEN_STATUSES, footwearEligibility, footwearForecast, leadStats, stageAge, itemsLabel, addMonths, DAY, shipmentInfo, missingData, guessModel,
   TERM_LOCK_TITLE, TERM_LOCK_TEXT, TERM_DATA_TITLE, TERM_DATA_TEXT, campaignFor, uniformLocked,
   UNIFORMS, ALL_ITEMS, itemById, itemPrice, itemKey, SIZE_KIND, defaultKit, shipmentReport, initialsPassword,
-  codeFor, uniformsFor, ACCESS_LABEL,
+  codeFor, uniformsFor, ACCESS_LABEL, hasSize,
 } from './core/service.js';
 import { esc, $, $$, fmt, icon, initials, brandMark, toast, openWindow, confirmWindow, closeAllWindows, copyText, barChart, hbars, bindChart, gauge } from './ui.js';
 import { compressImage } from './photos.js';
@@ -921,7 +921,7 @@ const VIEWS = {
     const used = (id) => S.data.requests.filter((r) => (r.items || []).some((i) => itemKey(i) === id)).length;
     const row = (x) => `<tr data-action="editItem" data-id="${x.id}">
       <td class="num">${Object.keys(x.codes || {}).length ? `${Object.keys(x.codes).length} códigos<div class="small muted">um por tamanho</div>` : esc(x.code || '—')}</td>
-      <td><div class="flex" style="gap:8px">${x.kind === 'uniform' ? `<span class="swatch" style="background:${esc(x.color || '#5B6472')}"></span>` : `<span class="cat-ic">${icon(x.type === 'bota' ? 'boot' : 'shoe')}</span>`}<b>${esc(x.label)}</b></div>${x.short && x.short !== x.label ? `<div class="small muted">${esc(x.short)}</div>` : ''}</td>
+      <td><div class="flex" style="gap:8px">${x.kind === 'uniform' ? `<span class="swatch" style="background:${esc(x.color || '#5B6472')}"></span>` : `<span class="cat-ic">${icon(x.type === 'bota' ? 'boot' : 'shoe')}</span>`}<b>${esc(x.label)}</b></div>${x.brand ? `<div class="small"><b>${esc(x.brand)}</b></div>` : ''}${x.desc ? `<div class="small muted" style="white-space:normal;max-width:420px">${esc(x.desc)}</div>` : x.short && x.short !== x.label ? `<div class="small muted">${esc(x.short)}</div>` : ''}</td>
       <td>${esc(SIZE_KIND[x.size] || '—')}${x.special ? ' <span class="pill special">Especial</span>' : ''}</td>
       <td class="r"><b>${fmt.money(x.price)}</b></td>
       <td class="r">${used(x.id)}</td>
@@ -1042,7 +1042,7 @@ const VIEWS = {
         </section>
         <section class="card stack">
           <div class="card-head"><h3>Pedidos</h3></div>
-          <div class="grid grid-2" style="gap:12px">${f('maxPhotos', 'Fotos por pedido (máx.)')}${f('maxQtyPerPiece', 'Peças de uniforme por item')}</div>
+          <div class="grid grid-2" style="gap:12px">${f('maxPhotos', 'Fotos por pedido (máx.)')}${f('maxQtyPerPiece', 'Peças de uniforme por item')}${f('maxShirtsPerRequest', 'Camisetas por pedido (máx.)')}${f('maxPantsPerRequest', 'Calças por pedido (máx.)')}</div>
           ${f('plantName', 'Nome da unidade', '', '')}
         </section>
         <section class="card stack">
@@ -1137,7 +1137,7 @@ function requestFormHTML(u, d) {
     return `<div class="grid grid-2">
       <form class="card stack" id="rf" style="gap:18px">
         ${e.eligible ? `<div class="notice info">${icon('checkCircle')}<span>${eligibilityText(e)}</span></div>` : `<div class="notice warn">${icon('bolt')}<span>${eligibilityText(e)} Este pedido será <b>extraordinário</b>: precisa das fotos do EPI e passa pela aprovação do ADM e do comprador.</span></div>`}
-        <div class="field"><span class="label">Modelo <span style="color:var(--bad)">*</span></span><div class="model-grid">${FOOTWEAR.map((m) => `<button type="button" class="model" data-model="${m.id}" aria-pressed="${d.model === m.id}">${icon(m.type === 'bota' ? 'boot' : 'shoe')}${esc(m.label.replace(' (especial)', ''))}${m.special ? '<small>Especial: exige botton ou laudo</small>' : '<small>&nbsp;</small>'}</button>`).join('')}</div></div>
+        <div class="field"><span class="label">Modelo <span style="color:var(--bad)">*</span></span><div class="model-grid">${FOOTWEAR.map((m) => { const off = sz.shoe && sz.shoe !== SPECIAL && !hasSize(m, sz.shoe); return `<button type="button" class="model" data-model="${m.id}" aria-pressed="${d.model === m.id && !off}" ${off ? 'disabled style="opacity:.45"' : ''}>${icon(m.type === 'bota' ? 'boot' : 'shoe')}${esc(m.label.replace(' (especial)', ''))}${off ? `<small>Não tem o nº ${esc(sz.shoe)}</small>` : m.special ? '<small>Especial: exige botton ou laudo</small>' : '<small>&nbsp;</small>'}</button>`; }).join('')}</div></div>
         <div class="field"><span class="label">Número</span><div class="flex between" style="padding:10px 14px;border-radius:var(--r-m);background:var(--surface-2)"><span><b style="font-size:20px">${esc(sizeLabel(sz.shoe, sz.shoeNote))}</b> <span class="muted small">do seu perfil</span></span><button type="button" class="btn btn-sm btn-plain" data-action="${u.id === S.data.user.id ? 'mySizes' : 'userSizes'}" data-id="${u.id}">Alterar</button></div></div>
         ${model?.special ? `<div class="field"><span class="label">Calçado especial: comprovação <span style="color:var(--bad)">*</span></span>
           <div class="segmented"><button type="button" data-sp="photo" aria-pressed="${d.specialMode === 'photo'}">Anexar botton ou laudo</button><button type="button" data-sp="declaration" aria-pressed="${d.specialMode === 'declaration'}">Não tenho o documento aqui</button></div>
@@ -1151,12 +1151,12 @@ function requestFormHTML(u, d) {
     </div>`;
   }
   const max = s.maxQtyPerPiece;
-  const piece = (it) => { const key = it.size === 'none' ? null : it.size; const p = it.id; const okSize = !key || sz[key]; return `<div class="qty-row"><div class="kind-ic uniform" style="color:${esc(it.color || 'var(--tint)')}">${icon(key === 'pants' ? 'pants' : 'shirt')}</div><div class="grow"><b>${esc(it.label)}</b><div class="small muted">${key ? `Tamanho ${esc(sizeLabel(sz[key], sz[`${key}Note`]))}${sz[key] ? '' : ' · cadastre no perfil'}` : 'Tamanho único'}${it.code ? ` · cód. ${esc(it.code)}` : ''}</div></div>
+  const piece = (it) => { const key = it.size === 'none' ? null : it.size; const p = it.id; const okSize = !key || sz[key]; return `<div class="qty-row"><div class="kind-ic uniform" style="color:${esc(it.color || 'var(--tint)')}">${icon(key === 'pants' ? 'pants' : 'shirt')}</div><div class="grow"><b>${esc(it.label)}</b><div class="small muted">${key ? `Tamanho ${esc(sizeLabel(sz[key], sz[`${key}Note`]))}${sz[key] ? '' : ' · cadastre no perfil'}` : 'Tamanho único'}</div></div>
     <div class="stepper"><button type="button" data-q="${p}" data-d="-1" aria-label="Menos">−</button><input id="rf-q-${p}" inputmode="numeric" value="${d.qty[p] || 0}" readonly><button type="button" data-q="${p}" data-d="1" aria-label="Mais" ${okSize ? '' : 'disabled'}>+</button></div></div>`; };
   return `<div class="grid grid-2">
     <form class="card stack" id="rf" style="gap:18px">
       <div class="notice warn">${icon('bolt')}<span>Pedidos de uniforme são sempre <b>extraordinários</b>: passam pela aprovação do ADM e do comprador.</span></div>
-      <div class="field"><span class="label">Peças (até ${max} de cada)</span>${uniformsFor(u).map(piece).join('') || '<p class="muted small" style="margin:0">Nenhuma peça de uniforme liberada para este cadastro.</p>'}
+      <div class="field"><span class="label">Peças (até ${s.maxShirtsPerRequest} camiseta${s.maxShirtsPerRequest === 1 ? '' : 's'} e ${s.maxPantsPerRequest} calça${s.maxPantsPerRequest === 1 ? '' : 's'} por pedido)</span>${uniformsFor(u).map(piece).join('') || '<p class="muted small" style="margin:0">Nenhuma peça de uniforme liberada para este cadastro.</p>'}
         <button type="button" class="btn btn-sm btn-plain" style="justify-self:start" data-action="${u.id === S.data.user.id ? 'mySizes' : 'userSizes'}" data-id="${u.id}">${icon('ruler')}Alterar tamanhos</button></div>
       ${photos}${just}
       <div class="error-text" id="rf-err" role="alert"></div>
@@ -1184,7 +1184,7 @@ function bindRequestForm(root, u, d, done) {
     const sp = e.target.closest('[data-sp]'); if (sp) { d.specialMode = sp.dataset.sp; rerender(); return; }
     const rm = e.target.closest('[data-rm]'); if (rm) { e.preventDefault(); d.photos.splice(Number(rm.dataset.rm), 1); rerender(); return; }
     if (e.target.closest('[data-rmsp]')) { e.preventDefault(); d.specialPhoto = null; rerender(); return; }
-    const q = e.target.closest('[data-q]'); if (q) { const p = q.dataset.q; d.qty[p] = Math.max(0, Math.min(s.maxQtyPerPiece, (d.qty[p] || 0) + Number(q.dataset.d))); $(`#rf-q-${p}`, root).value = d.qty[p]; }
+    const q = e.target.closest('[data-q]'); if (q) { const p = q.dataset.q; const kind = itemById(p)?.size; const cap = kind === 'shirt' ? s.maxShirtsPerRequest : kind === 'pants' ? s.maxPantsPerRequest : s.maxQtyPerPiece; const others = Object.entries(d.qty).filter(([k]) => k !== p && itemById(k)?.size === kind && (kind === 'shirt' || kind === 'pants')).reduce((a, [, v]) => a + (v || 0), 0); if (Number(q.dataset.d) > 0 && others + (d.qty[p] || 0) >= Math.min(cap, kind === 'shirt' || kind === 'pants' ? cap : s.maxQtyPerPiece)) { toast(kind === 'pants' ? `No máximo ${cap} calça${cap === 1 ? '' : 's'} por pedido.` : `No máximo ${cap} camiseta${cap === 1 ? '' : 's'} por pedido.`, 'err'); return; } d.qty[p] = Math.max(0, Math.min(s.maxQtyPerPiece, (d.qty[p] || 0) + Number(q.dataset.d))); $(`#rf-q-${p}`, root).value = d.qty[p]; }
   });
   $('#rf-decl', root)?.addEventListener('change', (e) => { d.declaration = e.target.checked; });
   $('#rf-file', root)?.addEventListener('change', async (e) => {
@@ -1281,7 +1281,7 @@ const ACTIONS = {
         ${!own && isStaff() && ['ordered', 'ready'].includes(r.status) ? `<div class="link-strip">${icon('scissors')}<span>Etiqueta${r.items.length > 1 ? 's' : ''} deste pedido com código do item e nº do pedido SAP${r.items.some((i) => i.piece === 'footwear') && r.items.some((i) => i.piece !== 'footwear') ? ' (calçado separado do uniforme)' : ''}.</span><button class="btn btn-sm btn-tint" data-action="printReqLabels" data-id="${r.id}">${icon('printer')}Imprimir</button></div>` : ''}
         <dl class="kv">
           <dt>Solicitado em</dt><dd>${fmt.dt(r.createdAt)}${r.requestedBy !== r.userId ? ` · por ${esc(r.requestedByName)}` : ''}</dd>
-          ${r.items.map((it) => `<dt>${esc(it.piece === 'footwear' ? 'Calçado' : PIECES[it.piece])}</dt><dd>${it.piece === 'footwear' ? `${esc(it.label)} · nº ${esc(sizeLabel(it.size, it.sizeNote))}` : `${it.qty}× tamanho ${esc(sizeLabel(it.size, it.sizeNote))}`}</dd>`).join('')}
+          ${r.items.map((it) => `<dt>${esc(it.piece === 'footwear' ? 'Calçado' : PIECES[it.piece])}</dt><dd>${it.piece === 'footwear' ? `${esc(it.label)} · nº ${esc(sizeLabel(it.size, it.sizeNote))}` : `${it.qty}× tamanho ${esc(sizeLabel(it.size, it.sizeNote))}`}${(isStaff() || isBuyer()) && (it.itemCode || it.brand || (it.piece === 'footwear' && footwearById(it.model)?.brand)) ? `<div class="small muted">${[it.brand || (it.piece === 'footwear' ? footwearById(it.model)?.brand : ''), it.itemCode ? `cód. ${it.itemCode}` : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</dd>`).join('')}
           ${isManager() || isBuyer() ? `<dt>Valor estimado</dt><dd>${fmt.money(r.items.reduce((a, it) => a + itemPrice(it) * (it.qty || 1), 0))} <span class="muted small">pelo preço do catálogo</span></dd>` : ''}
           <dt>Tipo</dt><dd>${r.extraordinary ? `Extraordinário${r.extraReason ? ` · ${esc(r.extraReason)}` : ''}` : 'Troca no prazo'}</dd>
           <dt>Protocolo</dt><dd>${esc(r.protocol || '—')}${r.admByName ? ` · ${esc(r.admByName)}` : ''}</dd>
@@ -2226,7 +2226,7 @@ function buildLabels(opts = {}) {
       if (!inFilter(u)) return;
       const p = person(u, { workTeam: r.workTeam || u.workTeam, shift: r.shift || u.shift });
       const foot = r.items.filter((i) => i.piece === 'footwear'); const uni = r.items.filter((i) => i.piece !== 'footwear');
-      foot.forEach((i) => out.push(footLabel(p, i.model, i.size, i.sizeNote, i.sapItem || i.itemCode || footwearById(i.model)?.code || '', r.sapOrder || '', r.code)));
+      foot.forEach((i) => out.push(footLabel(p, i.model, i.size, i.sizeNote, i.sapItem || i.itemCode || codeFor(footwearById(i.model), i.size) || '', r.sapOrder || '', r.code)));
       if (uni.length) out.push(uniLabel(p, uni.map((i) => ({ name: itemById(i.piece)?.short || i.label, size: i.size ? (i.size === SPECIAL ? 'ESP' : i.size) : 'Único', qty: i.qty || 1, code: i.sapItem || i.itemCode || codeFor(itemById(i.piece), i.size) || '' })), r.sapOrder || '', r.code));
     });
   } else if (src.startsWith('campaign:')) {
@@ -2235,14 +2235,14 @@ function buildLabels(opts = {}) {
       const u = S.data.users.find((y) => y.id === x.userId) || { id: x.userId, name: x.userName, matricula: x.matricula, ownerName: x.teamName, ownerId: x.teamId };
       const p = person(u, { workTeam: x.workTeam, shift: x.shift });
       if (!inFilter(p)) return;
-      out.push(footLabel(p, x.footwearModel, x.sizes?.shoe, x.sizes?.shoeNote, footwearById(x.footwearModel)?.code || '', '', c.code));
+      out.push(footLabel(p, x.footwearModel, x.sizes?.shoe, x.sizes?.shoeNote, codeFor(footwearById(x.footwearModel), x.sizes?.shoe) || '', '', c.code));
       const lines = Object.entries(x.kit || {}).filter(([, q]) => q > 0).map(([id, q]) => uniLine(id, q, x.sizes));
       if (lines.length) out.push(uniLabel(p, lines, c.sapOrder || '', c.code));
     });
   } else {
     requesters().filter((u) => u.active !== false && inFilter(u)).forEach((u) => {
       const p = person(u);
-      out.push(footLabel(p, u.footwearModel, u.sizes?.shoe, u.sizes?.shoeNote, footwearById(u.footwearModel)?.code || '', '', ''));
+      out.push(footLabel(p, u.footwearModel, u.sizes?.shoe, u.sizes?.shoeNote, codeFor(footwearById(u.footwearModel), u.sizes?.shoe) || '', '', ''));
       const lines = Object.entries(defaultKit(u)).map(([id, q]) => uniLine(id, q, u.sizes));
       if (lines.length) out.push(uniLabel(p, lines, '', ''));
     });
@@ -2321,11 +2321,12 @@ function itemWindow(it, kind) {
         <div class="field"><label for="ci-c">Código do item</label><input class="input num" id="ci-c" maxlength="20" value="${esc(it.code || '')}" placeholder="Ex.: 1000410021"><span class="hint">Com 10 dígitos, já vem preenchido na devolutiva SAP.</span></div>
         <div class="field"><label for="ci-p">Preço unitário (R$)</label><input class="input num" id="ci-p" inputmode="decimal" value="${it.price != null ? String(it.price).replace('.', ',') : ''}" placeholder="0,00"></div>
       </div>
+      <div class="grid grid-2" style="gap:12px"><div class="field"><label for="ci-b">Marca</label><input class="input" id="ci-b" maxlength="40" value="${esc(it.brand || '')}"></div><div class="field"><label for="ci-dc">Descrição do contrato</label><input class="input" id="ci-dc" maxlength="200" value="${esc(it.desc || '')}"></div></div>
+      <div class="field"><span class="label">Código SAP por ${foot ? 'número' : 'tamanho'}</span><div id="ci-codes"></div><span class="hint">Cada ${foot ? 'número' : 'tamanho'} tem o próprio código; ele vai no pedido, na devolutiva SAP e nas etiquetas. Só gestor, ADM e comprador veem.${foot ? ' Números sem código não aparecem para o colaborador.' : ''}</span></div>
       ${foot ? `<div class="field"><span class="label">Tipo</span><div class="segmented" id="ci-t">${[['sapato', 'Sapato'], ['bota', 'Bota']].map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${(it.type || 'sapato') === k}">${l}</button>`).join('')}</div></div>
         <label class="flex" style="gap:8px;cursor:pointer"><input type="checkbox" id="ci-sp" ${it.special ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--tint)"><span>Calçado especial: exige foto do botton ou laudo, ou a declaração de laudo médico</span></label>`
       : `<div class="grid grid-2" style="gap:12px"><div class="field"><label for="ci-z">Tamanhos</label><select class="input" id="ci-z">${['shirt', 'pants', 'none'].map((k) => `<option value="${k}" ${it.size === k ? 'selected' : ''}>${SIZE_KIND[k]}</option>`).join('')}</select><span class="hint">Usa o tamanho que o colaborador cadastrou no perfil.</span></div>
         <div class="field"><label for="ci-k">Cor</label><input class="input" type="color" id="ci-k" value="${esc(it.color || '#1F4FA3')}" style="height:44px;padding:4px"></div></div>
-        <div class="field"><span class="label">Código SAP por tamanho</span><div id="ci-codes"></div><span class="hint">Cada tamanho tem o próprio código; ele vai no pedido, na devolutiva SAP e nas etiquetas. Só gestor, ADM e comprador veem.</span></div>
         <div class="field"><label for="ci-ac">Quem pode pedir</label><select class="input" id="ci-ac">${Object.entries(ACCESS_LABEL).map(([k, l]) => `<option value="${k}" ${(it.access || 'all') === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="hint">Coordenadores: os ADMs e quem estiver marcado como coordenador(a) no cadastro.</span></div>
         <div class="field"><label for="ci-q">Quantidade padrão por colaborador na remessa</label><input class="input num" id="ci-q" inputmode="numeric" value="${it.kitQty || 0}"><span class="hint">Sugestão inicial na confirmação de quem ainda não informou as peças.</span></div>`}
       ${isNew ? '' : `<label class="flex" style="gap:8px;cursor:pointer"><span class="switch"><input type="checkbox" id="ci-a" ${it.active !== false ? 'checked' : ''}><span></span></span><span>Ativo (aparece para os colaboradores pedirem)</span></label>`}
@@ -2333,12 +2334,12 @@ function itemWindow(it, kind) {
     foot: `${isNew ? '' : `<button class="btn btn-danger" id="ci-del" style="margin-right:auto">${icon('trash')}Excluir</button>`}<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="ci-ok">Salvar</button>`,
     onMount(win, close) {
       let type = it.type || 'sapato';
-      const codesHTML = () => { const z = $('#ci-z', win)?.value || it.size; const list = z === 'shirt' ? SHIRT_SIZES : z === 'pants' ? PANTS_SIZES : []; return list.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${list.map((k) => `<label class="flex" style="gap:6px"><b style="min-width:30px">${esc(k)}</b><input class="input num" data-code="${esc(k)}" maxlength="20" value="${esc(it.codes?.[k] || '')}" placeholder="—"></label>`).join('')}</div>` : '<p class="muted small" style="margin:0">Tamanho único: use o código do item acima.</p>'; };
-      const cbox = $('#ci-codes', win); if (cbox) { cbox.innerHTML = codesHTML(); $('#ci-z', win).addEventListener('change', () => { cbox.innerHTML = codesHTML(); }); }
+      const codesHTML = () => { const z = $('#ci-z', win)?.value || it.size; const list = z === 'shirt' ? SHIRT_SIZES : z === 'pants' ? PANTS_SIZES : z === 'shoe' ? SHOE_SIZES : []; return list.length ? `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${list.map((k) => `<label class="flex" style="gap:6px"><b style="min-width:30px">${esc(k)}</b><input class="input num" data-code="${esc(k)}" maxlength="20" value="${esc(it.codes?.[k] || '')}" placeholder="—"></label>`).join('')}</div>` : '<p class="muted small" style="margin:0">Tamanho único: use o código do item acima.</p>'; };
+      const cbox = $('#ci-codes', win); if (cbox) { cbox.innerHTML = codesHTML(); $('#ci-z', win)?.addEventListener('change', () => { cbox.innerHTML = codesHTML(); }); }
       $('#ci-t', win)?.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; type = b.dataset.v; $$('#ci-t [data-v]', win).forEach((x) => x.setAttribute('aria-pressed', x === b)); });
       $('#ci-ok', win).onclick = async () => {
         try {
-          await act('saveCatalogItem', { id: it.id, kind: it.kind, label: $('#ci-l', win).value, short: $('#ci-s', win).value, code: $('#ci-c', win).value, price: $('#ci-p', win).value, type, special: $('#ci-sp', win)?.checked, size: $('#ci-z', win)?.value, color: $('#ci-k', win)?.value, kitQty: $('#ci-q', win)?.value, codes: cbox ? Object.fromEntries($$('[data-code]', win).map((x) => [x.dataset.code, x.value])) : undefined, access: $('#ci-ac', win)?.value, active: $('#ci-a', win) ? $('#ci-a', win).checked : true }, isNew ? 'Item criado' : 'Item salvo');
+          await act('saveCatalogItem', { id: it.id, kind: it.kind, label: $('#ci-l', win).value, short: $('#ci-s', win).value, code: $('#ci-c', win).value, price: $('#ci-p', win).value, type, special: $('#ci-sp', win)?.checked, size: $('#ci-z', win)?.value, color: $('#ci-k', win)?.value, kitQty: $('#ci-q', win)?.value, brand: $('#ci-b', win).value, desc: $('#ci-dc', win).value, codes: cbox ? Object.fromEntries($$('[data-code]', win).map((x) => [x.dataset.code, x.value])) : undefined, access: $('#ci-ac', win)?.value, active: $('#ci-a', win) ? $('#ci-a', win).checked : true }, isNew ? 'Item criado' : 'Item salvo');
           close();
         } catch (e) { $('#ci-e', win).textContent = e.message; }
       };
