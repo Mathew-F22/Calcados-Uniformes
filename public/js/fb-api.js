@@ -116,7 +116,8 @@ export async function createFirebaseApi(config) {
         ['notifications', Q('notifications', F.where('userId', '==', BUYERS_INBOX))]);
     } else {
       sources.push(['users', F.doc(db, 'users', me.userId)], ['requests', mine('requests')], ['sizeChanges', mine('sizeChanges')],
-        ['campaigns', Q('campaigns', F.where('status', '==', 'open'))], ['confirmations', mine('confirmations')]);
+        ['campaigns', Q('campaigns', F.where('status', '==', 'open'))], ['confirmations', mine('confirmations')],
+        ['campaignsDeleted', Q('campaigns', F.where('status', '==', 'deleted'))]); // só para tirar dos avisos as remessas apagadas
     }
     // espera a resposta do servidor; sem internet, segue com a cópia do aparelho depois de alguns segundos
     ready = Promise.all(sources.map(([c, q]) => new Promise((resolve, reject) => {
@@ -131,7 +132,7 @@ export async function createFirebaseApi(config) {
         } else snap.docChanges().forEach((ch) => { changed = true; if (ch.type === 'removed') col(c).delete(ch.doc.id); else col(c).set(ch.doc.id, ch.doc.data()); });
         if (first) { if (!snap.metadata.fromCache) done(); else if (!timer) timer = setTimeout(done, 5000); }
         else if (changed) emitChange();
-      }, (err) => { if (first) { first = false; clearTimeout(timer); if (['notifications', 'audit', 'sizeChanges', 'shipments', 'campaigns', 'confirmations'].includes(c)) resolve(); else reject(err); } }));
+      }, (err) => { if (first) { first = false; clearTimeout(timer); if (['notifications', 'audit', 'sizeChanges', 'shipments', 'campaigns', 'campaignsDeleted', 'confirmations'].includes(c)) resolve(); else reject(err); } }));
     })));
     return ready;
   }
