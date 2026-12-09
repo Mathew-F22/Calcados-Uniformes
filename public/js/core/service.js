@@ -157,6 +157,50 @@ export function tempPassword() {
 }
 // senha padrão do cadastro em lote: matrícula + iniciais do nome em maiúsculas, sem da/de/do/das/dos/e (João da Silva, 12345 -> 12345JS)
 const NAME_PARTICLES = ['da', 'de', 'do', 'das', 'dos', 'e'];
+// ---------- Código do pedido ----------
+// Bloco 1: natureza (SC comum · SE extraordinária) + item + função/tipo + tamanho
+//   CJ calça jeans (sem função) · CM camiseta · CP polo · JQ jaqueta · KT kit calça+camiseta (função + calça + camiseta)
+//   função das peças superiores: OP operador · PD PCD · CD coordenador · BG brigadista
+//   BT bota · SP sapato + tipo AE antiestático · CM comum · ES especial + numeração
+// Bloco 2: L<linha>T<time>.<iniciais solicitante+favorecido><DDMMAA>.<HHMM> · Bloco 3: sequencial de 5 dígitos
+// Ex.: SCBTAE41-L1T2.MFCL091226.1702-00001 (os tamanhos seguem os do app: PP, P, M, G, GG, XG, EG)
+const plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const topFn = (it) => { const t = plain(`${it?.id || ''} ${it?.label || ''}`).toLowerCase(); return /brigad/.test(t) ? 'BG' : /coordena/.test(t) ? 'CD' : /pcd/.test(t) ? 'PD' : 'OP'; };
+const topKind = (it) => { const t = plain(`${it?.id || ''} ${it?.label || ''}`).toLowerCase(); return /jaqueta/.test(t) ? 'JQ' : /polo/.test(t) ? 'CP' : 'CM'; };
+const codeSize = (v) => (!v ? 'X' : v === SPECIAL ? 'ESP' : plain(v).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+export function itemCodeBlock(r) {
+  const items = r.items || [];
+  const nat = r.extraordinary ? 'SE' : 'SC';
+  const foot = items.find((i) => i.piece === 'footwear');
+  if (foot) {
+    const m = itemById(foot.model) || {};
+    const kind = m.type === 'bota' || /bot/i.test(plain(foot.label)) ? 'BT' : 'SP';
+    const tp = /antiest/i.test(plain(`${m.id || foot.model} ${m.label || foot.label}`)) ? 'AE' : m.special ? 'ES' : 'CM';
+    return `${nat}${kind}${tp}${codeSize(foot.size)}`;
+  }
+  const pants = items.find((i) => itemById(i.piece)?.size === 'pants');
+  const top = items.find((i) => itemById(i.piece)?.size === 'shirt');
+  if (pants && top) return `${nat}KT${topFn(itemById(top.piece))}${codeSize(pants.size)}${codeSize(top.size)}`;
+  if (top) { const it = itemById(top.piece); return `${nat}${topKind(it)}${topFn(it)}${codeSize(top.size)}`; }
+  if (pants) return `${nat}CJ${codeSize(pants.size)}`;
+  return `${nat}XX`;
+}
+// linha/time: o número quando houver (Linha 1 → 1); senão as iniciais (Montagem A → MA) ou as 2 primeiras letras
+const shortTag = (v) => { const t = plain(v).toUpperCase(); const d = t.match(/\d+/); if (d) return d[0]; const w = t.split(/[^A-Z]+/).filter((x) => x && !NAME_PARTICLES.includes(x.toLowerCase())); return w.length > 1 ? w.map((x) => x[0]).join('').slice(0, 3) : (w[0] || '0').slice(0, 2); };
+const nameInitials = (n) => { const w = plain(n).split(/\s+/).map((x) => x.replace(/[^A-Za-z]/g, '')).filter((x) => x && !NAME_PARTICLES.includes(x.toLowerCase())); return w.length ? `${w[0][0]}${w.length > 1 ? w[w.length - 1][0] : ''}`.toUpperCase() : 'XX'; };
+const p2 = (n) => String(n).padStart(2, '0');
+export function requestCode(r, actor, target, at, seq) {
+  const d = new Date(at);
+  const where = `L${shortTag(target.sector)}T${shortTag(target.workTeam)}`;
+  const who = `${nameInitials(actor?.name || target.name)}${nameInitials(target.name)}`;
+  return `${itemCodeBlock(r)}-${where}.${who}${p2(d.getDate())}${p2(d.getMonth() + 1)}${String(d.getFullYear()).slice(-2)}.${p2(d.getHours())}${p2(d.getMinutes())}-${String(seq).padStart(5, '0')}`;
+}
+// Código do produto (SKU do catálogo) de cada item do pedido
+export const productCodes = (r) => [...new Set((r.items || []).map((i) => i.itemCode || codeFor(itemById(i.piece === 'footwear' ? i.model : i.piece), i.size)).filter(Boolean))];
+export const productCodeText = (r) => productCodes(r).join(', ');
+
+// o que o reboot apaga (nunca users, settings, logins, members)
+export const REBOOT_COLLECTIONS = ['requests', 'photos', 'notifications', 'audit', 'sizeChanges', 'shipments', 'campaigns', 'confirmations'];
 export function initialsPassword(matricula, name) {
   const ini = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).map((w) => w.replace(/[^A-Za-z]/g, '')).filter((w) => w && !NAME_PARTICLES.includes(w.toLowerCase())).map((w) => w[0].toUpperCase()).join('');
   return `${String(matricula || '').trim()}${ini}`;
@@ -336,12 +380,11 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
     const ok = checkPassword ? await checkPassword(user, password || '') : await verifyPassword(password || '', user.passwordHash);
     if (!ok) throw new AppError('Senha incorreta. Digite a senha que você usa para entrar.', 400);
   }
-  function nextCode() {
-    const year = new Date(now()).getFullYear();
-    const meta = repo.get('meta', 'counter') || { id: 'counter', year, n: 0 };
-    if (meta.year !== year) { meta.year = year; meta.n = 0; }
-    meta.n += 1; repo.put('meta', meta);
-    return `CU-${year}-${String(meta.n).padStart(4, '0')}`;
+  // sequencial único de 5 dígitos (não reinicia por ano; só o reboot zera)
+  function nextSeq() {
+    const meta = repo.get('meta', 'counter') || { id: 'counter', n: 0 };
+    meta.n = (Number(meta.n) || 0) + 1; repo.put('meta', meta);
+    return meta.n;
   }
   function auth(token) {
     if (!token) throw new AppError('Sessão expirada. Entre novamente.', 401);
@@ -535,12 +578,13 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         extraordinary = true; extraReason = 'Uniforme: todo pedido é extraordinário';
       }
       const r = {
-        id: randomId(10), code: nextCode(), kind, userId: target.id, userName: target.name, matricula: target.matricula,
+        id: randomId(10), code: '', kind, userId: target.id, userName: target.name, matricula: target.matricula,
         sector: target.sector || '', shift: target.shift || '', workTeam: target.workTeam || '', teamId: target.ownerId || null, teamName: target.ownerName || '',
         requestedBy: user.id, requestedByName: user.name, items, extraordinary, extraReason, justification: justification.slice(0, 1200),
         special, photoIds: [], docPhotoIds: [], status: 'pending_adm', protocol: null, sapOrder: null, appealCount: 0,
         createdAt: now(), updatedAt: now(), source: 'app', history: [],
       };
+      r.code = requestCode(r, user, target, now(), nextSeq());
       r.photoIds = savePhotos(photos, r, 'epi');
       if (special?.mode === 'photo') r.docPhotoIds = savePhotos([p.special.photo], r, 'doc');
       pushHistory(r, user, 'Solicitado', onBehalf ? `Registrado por ${user.name} em nome do colaborador` : (extraordinary ? 'Solicitação extraordinária' : 'Troca no prazo'), 'request');
@@ -569,20 +613,19 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       return { request: r };
     },
 
-    // ADM: registra a requisição (protocolo) e envia ao comprador, ou recusa com justificativa
-    async admReview(user, { id, decision, protocol, note }) {
+    // ADM: registra a requisição (com o código do produto do catálogo) e envia ao comprador, ou recusa com justificativa
+    async admReview(user, { id, decision, note }) {
       const r = getReq(id);
       requireRecord(user, r);
       if (!['pending_adm', 'appeal'].includes(r.status)) throw new AppError('Este pedido não está na etapa do ADM.');
       const fromAppeal = r.status === 'appeal';
       note = String(note || '').trim();
       if (decision === 'forward') {
-        const prot = String(protocol || r.protocol || '').trim();
-        if (!/^[A-Za-z0-9./-]{3,30}$/.test(prot)) throw new AppError('Informe o número de protocolo da requisição (3 a 30 letras ou números).');
-        r.protocol = prot; r.status = 'buyer'; r.admAt = now(); r.admBy = user.id; r.admByName = user.name; r.admNote = note.slice(0, 600);
-        pushHistory(r, user, fromAppeal ? 'Recurso aceito · reenviado ao comprador' : 'Requisição registrada', `Protocolo ${prot}${note ? ` · ${note}` : ''}`, 'adm');
-        notify(r.userId, `Pedido ${r.code}: requisição registrada com o protocolo ${prot}. Agora está com o comprador.`, r.id, { kind: 'forwarded', reason: note });
-        notify(BUYERS_INBOX, `${r.userName}: ${itemsLabel(r)} · protocolo ${prot}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}${fromAppeal ? ' · RECURSO' : ''}`, r.id, { kind: fromAppeal ? 'appeal' : 'new' });
+        const prot = productCodeText(r);
+        r.protocol = prot || null; r.status = 'buyer'; r.admAt = now(); r.admBy = user.id; r.admByName = user.name; r.admNote = note.slice(0, 600);
+        pushHistory(r, user, fromAppeal ? 'Recurso aceito · reenviado ao comprador' : 'Requisição registrada', [prot && `Código do produto ${prot}`, note].filter(Boolean).join(' · '), 'adm');
+        notify(r.userId, `Pedido ${r.code}: requisição registrada${prot ? ` (código do produto ${prot})` : ''}. Agora está com o comprador.`, r.id, { kind: 'forwarded', reason: note });
+        notify(BUYERS_INBOX, `${r.userName}: ${itemsLabel(r)} · cód. produto ${prot || '—'}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}${fromAppeal ? ' · RECURSO' : ''}`, r.id, { kind: fromAppeal ? 'appeal' : 'new' });
       } else if (decision === 'decline') {
         if (note.length < 5) throw new AppError('Escreva o motivo da recusa.');
         r.status = 'declined'; r.declinedBy = 'adm'; r.decisionNote = note.slice(0, 600); r.decidedAt = now(); r.decidedByName = user.name;
@@ -591,7 +634,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
         notify(r.userId, `Pedido ${r.code} ${fromAppeal ? 'teve o recurso negado' : 'recusado pelo ADM'}.`, r.id, { kind: 'declined', reason: note, decidedBy: user.name });
       } else throw new AppError('Decisão inválida.');
       repo.put('requests', r);
-      audit(user, decision === 'forward' ? 'Requisição enviada ao comprador' : 'Pedido recusado (ADM)', `${r.code} · ${r.userName}${r.protocol ? ` · protocolo ${r.protocol}` : ''}`);
+      audit(user, decision === 'forward' ? 'Requisição enviada ao comprador' : 'Pedido recusado (ADM)', `${r.code} · ${r.userName}${r.protocol ? ` · cód. produto ${r.protocol}` : ''}`);
       return { request: r };
     },
 
@@ -1062,6 +1105,19 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       return { ok: true };
     },
 
+    // Reboot (fim dos testes): zera pedidos, fotos, assinaturas, remessas, avisos, auditoria e o sequencial.
+    // NUNCA apaga colaboradores, catálogo, calçados ou parâmetros; nos cadastros só tira a trava/kit da remessa assinada.
+    async reboot(user, { password }) {
+      requireManager(user);
+      await confirmPassword(user, password);
+      const counts = {};
+      REBOOT_COLLECTIONS.forEach((c) => { const all = repo.all(c); counts[c] = all.length; all.forEach((x) => repo.del(c, x.id)); });
+      repo.all('users').forEach((u) => { if (u.uniformLock || u.uniformKit) { u.uniformLock = null; u.uniformKit = null; repo.put('users', u); } });
+      const meta = repo.get('meta', 'counter') || { id: 'counter' }; meta.n = 0; repo.put('meta', meta);
+      audit(user, 'Reboot do sistema', 'Históricos, auditoria, avisos e registros de teste zerados · colaboradores e catálogo mantidos');
+      return { ok: true, counts };
+    },
+
     // Libera espaço: apaga as fotos de pedidos encerrados há mais de N meses (o pedido continua no histórico)
     async purgePhotos(user, { months, password }) {
       requireManager(user);
@@ -1205,12 +1261,13 @@ export async function seedDemo(repo, nowTs = Date.now()) {
       ? [{ piece: 'footwear', model: model || u.footwearModel, label: footwearById(model || u.footwearModel).label, size: sz.shoe, sizeNote: '', qty: 1, sapItem: null, unitPrice: footwearById(model || u.footwearModel).price, itemCode: codeFor(footwearById(model || u.footwearModel), sz.shoe) }]
       : Object.entries(qty || { calca: 1 }).map(([piece, q]) => { const it = itemById(piece); return { piece, label: it.label, size: it.size === 'pants' ? sz.pants : sz.shirt, sizeNote: it.size === 'pants' ? '' : sz.shirtNote || '', qty: q, sapItem: null, unitPrice: it.price, itemCode: codeFor(it, it.size === 'pants' ? sz.pants : sz.shirt) }; });
     const r = {
-      id: randomId(10), code: `CU-${year}-${String(counter).padStart(4, '0')}`, kind, userId: u.id, userName: u.name, matricula: u.matricula, sector: u.sector, shift: u.shift,
+      id: randomId(10), code: '', kind, userId: u.id, userName: u.name, matricula: u.matricula, sector: u.sector, shift: u.shift, workTeam: u.workTeam || '',
       teamId: u.ownerId, teamName: u.ownerName, requestedBy: u.id, requestedByName: u.name, items, extraordinary: kind === 'uniform' || !!extraordinary,
       extraReason: kind === 'uniform' ? 'Uniforme: todo pedido é extraordinário' : extraordinary ? 'Troca antes do prazo' : '',
       justification: justs[kind][Math.floor(rnd() * justs[kind].length)], special: null, photoIds: [], docPhotoIds: [], status: 'pending_adm',
       protocol: null, sapOrder: null, appealCount: 0, createdAt: created, updatedAt: created, source: 'app', history: [],
     };
+    r.code = requestCode(r, u, u, created, counter);
     const ph = kind === 'footwear' ? 'shoe' : (itemById(items[0].piece)?.size === 'pants' ? 'pants' : 'shirt');
     if (!noPhotos) r.photoIds = [photoFor(r, ph), ...(rnd() < 0.5 ? [photoFor(r, ph)] : [])];
     if (just) r.justification = just;
@@ -1225,7 +1282,7 @@ export async function seedDemo(repo, nowTs = Date.now()) {
       step(); r.status = 'declined'; r.declinedBy = 'adm'; r.decisionNote = declineNote || 'O número informado no perfil é diferente do último calçado retirado. Confirme o tamanho no perfil e peça de novo.'; r.decidedAt = t; r.decidedByName = o.name;
       r.history.push(H(t, o, 'Recusado pelo ADM', r.decisionNote, 'decline'));
     }
-    if (reach >= 1) { step(); r.protocol = `RC${String(48000 + counter * 7)}`; r.admAt = t; r.admBy = o.id; r.admByName = o.name; r.status = 'buyer'; r.history.push(H(t, o, 'Requisição registrada', `Protocolo ${r.protocol}`, 'adm')); }
+    if (reach >= 1) { step(); r.protocol = productCodeText(r) || null; r.admAt = t; r.admBy = o.id; r.admByName = o.name; r.status = 'buyer'; r.history.push(H(t, o, 'Requisição registrada', r.protocol ? `Código do produto ${r.protocol}` : '', 'adm')); }
     if (buyerDecline) {
       step(); Object.assign(r, { status: 'declined', declinedBy: 'buyer', buyerAt: t, buyerId: buyer.id, buyerName: buyer.name, buyerDecision: 'decline', decisionNote: declineNote || 'As fotos mostram desgaste normal para o tempo de uso. O calçado ainda protege; aguarde a troca no prazo.', decidedAt: t, decidedByName: buyer.name });
       r.buyerNote = r.decisionNote; r.history.push(H(t, buyer, 'Recusado pelo comprador', r.decisionNote, 'decline'));
@@ -1294,7 +1351,7 @@ export async function seedDemo(repo, nowTs = Date.now()) {
   // avisos do fluxo atual
   repo.all('requests').filter((r) => r.source === 'app').forEach((r) => {
     if (r.status === 'pending_adm') { const n = { text: `${r.userName} pediu ${itemsLabel(r)}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}`, requestId: r.id, at: r.createdAt, read: false, kind: r.extraordinary ? 'extra' : 'new' }; repo.put('notifications', { id: randomId(8), userId: MANAGERS_INBOX, ...n }); if (r.teamId !== gestor.id) repo.put('notifications', { id: randomId(8), userId: r.teamId, ...n }); }
-    if (r.status === 'buyer') repo.put('notifications', { id: randomId(8), userId: BUYERS_INBOX, text: `${r.userName}: ${itemsLabel(r)} · protocolo ${r.protocol}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}`, requestId: r.id, at: r.admAt, read: false, kind: 'new' });
+    if (r.status === 'buyer') repo.put('notifications', { id: randomId(8), userId: BUYERS_INBOX, text: `${r.userName}: ${itemsLabel(r)} · cód. produto ${productCodeText(r) || '—'}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}`, requestId: r.id, at: r.admAt, read: false, kind: 'new' });
     if (r.status === 'appeal') { const n = { text: `${r.userName} pediu recurso do pedido ${r.code}.`, requestId: r.id, at: r.appealAt, read: false, kind: 'appeal', reason: r.appealText }; repo.put('notifications', { id: randomId(8), userId: MANAGERS_INBOX, ...n }); if (r.teamId !== gestor.id) repo.put('notifications', { id: randomId(8), userId: r.teamId, ...n }); }
     if (r.status === 'declined' && r.decidedAt > nowTs - 30 * DAY) repo.put('notifications', { id: randomId(8), userId: r.userId, text: `Pedido ${r.code} recusado ${r.declinedBy === 'buyer' ? 'pelo comprador' : 'pelo ADM'}.`, requestId: r.id, at: r.decidedAt, read: false, kind: 'declined', reason: r.decisionNote, decidedBy: r.decidedByName });
     if (r.status === 'ordered') repo.put('notifications', { id: randomId(8), userId: r.userId, text: `Pedido ${r.code}: pedido SAP ${r.sapOrder} · código do item ${r.items.map((i) => i.sapItem).join(', ')}.`, requestId: r.id, at: r.orderedAt, read: false, kind: 'sap' });

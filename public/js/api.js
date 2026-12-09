@@ -3,7 +3,7 @@ import { createService, seedDemo } from './core/service.js';
 import { firebaseConfig } from './firebase-config.js';
 
 const TOKEN_KEY = 'cu.token';
-const DB_KEY = 'cu.demo.db.v11';
+const DB_KEY = 'cu.demo.db.v12';
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } },

@@ -1,7 +1,7 @@
 // Camada de dados no Firebase (Auth + Firestore), para hospedar o app como site estático (GitHub Pages).
 // As regras de negócio continuam em core/service.js: o app mantém uma cópia local dos documentos que o
 // usuário pode ler (sincronizada em tempo real) e cada ação grava no Firestore só o que mudou.
-import { createService, AppError, DEFAULT_SETTINGS, randomId, validatePassword, tempPassword, MANAGERS_INBOX, BUYERS_INBOX } from './core/service.js';
+import { createService, AppError, DEFAULT_SETTINGS, randomId, validatePassword, tempPassword, MANAGERS_INBOX, BUYERS_INBOX, REBOOT_COLLECTIONS } from './core/service.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 const DAY = 86400000;
@@ -259,6 +259,32 @@ export async function createFirebaseApi(config) {
         if (d) out.push(structuredClone(d));
       }
       return { photos: out };
+    },
+    // Reboot: lê cada coleção inteira no servidor (não só a cópia local) e apaga em lotes; cadastros e catálogo ficam
+    async reboot({ password }) {
+      const u = currentUser();
+      if (!u || u.role !== 'manager') throw new ApiError('Apenas o gestor pode fazer isso.', 403);
+      if (!(await checkPassword(u, password))) throw new ApiError('Senha incorreta. Digite a senha que você usa para entrar.', 400);
+      return serial(async () => {
+        const counts = {};
+        try {
+          const refs = [];
+          for (const c of REBOOT_COLLECTIONS) { const snap = await F.getDocs(F.collection(db, c)); counts[c] = snap.size; snap.forEach((d) => refs.push(['del', d.ref])); }
+          const us = await F.getDocs(F.collection(db, 'users'));
+          us.forEach((d) => { const x = d.data(); if (x.uniformLock || x.uniformKit) refs.push(['upd', d.ref]); });
+          for (let i = 0; i < refs.length; i += 400) {
+            const b = F.writeBatch(db);
+            refs.slice(i, i + 400).forEach(([op, ref]) => (op === 'del' ? b.delete(ref) : b.update(ref, { uniformLock: null, uniformKit: null })));
+            await b.commit();
+          }
+          const aid = randomId(8);
+          const b = F.writeBatch(db);
+          b.set(F.doc(db, 'meta', 'counter'), { id: 'counter', n: 0 }, { merge: true });
+          b.set(F.doc(db, 'audit', aid), { id: aid, at: Date.now(), actorId: u.id, actorName: u.name, action: 'Reboot do sistema', detail: 'Históricos, auditoria, avisos e registros de teste zerados · colaboradores e catálogo mantidos' });
+          await b.commit();
+        } catch (e) { throw authMessage(e); }
+        return { ok: true, counts };
+      });
     },
     resetPassword: (p) => run('resetPassword', p, async (res) => { const u = repo.get('users', p.id); await bindAccount(u, res.tempPassword); repo.put('users', u); }),
     setPassword: (p) => run('setPassword', p, async () => { const u = repo.get('users', p.id); await bindAccount(u, p.password); repo.put('users', u); }),
