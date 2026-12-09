@@ -432,12 +432,19 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       const see = (x) => canSeeRecord(user, x);
       const users = role === 'manager' ? repo.all('users') : role === 'admin' ? repo.all('users').filter((u) => u.id === user.id || u.ownerId === user.id) : [user];
       const inbox = (n) => n.userId === user.id || (role === 'manager' && n.userId === MANAGERS_INBOX) || (role === 'buyer' && n.userId === BUYERS_INBOX);
+      // registros excluídos (pedido, remessa ou cadastro) ficam só na auditoria: os avisos deles somem
+      const reqIds = new Set(repo.all('requests').map((r) => r.id));
+      const deletedCampaigns = new Set([...repo.all('campaigns'), ...repo.all('campaignsDeleted')].filter((c) => c.status === 'deleted').map((c) => c.id));
+      const userIds = isStaff(user) ? new Set(repo.all('users').map((u) => u.id)) : null;
+      const alive = (n) => !(n.requestId && !reqIds.has(n.requestId))
+        && !(n.campaignId && deletedCampaigns.has(n.campaignId))
+        && !(userIds && n.userRef && !userIds.has(n.userRef));
       return {
         user: publicUser(user), settings: settings(), catalog: catalog(),
         requests: repo.all('requests').filter(see).sort((a, b) => b.createdAt - a.createdAt),
         users: users.map(publicUser),
         sizeChanges: isStaff(user) ? repo.all('sizeChanges').filter((c) => role === 'manager' || c.teamId === user.id).sort((a, b) => b.at - a.at) : repo.all('sizeChanges').filter((c) => c.userId === user.id).sort((a, b) => b.at - a.at),
-        notifications: repo.all('notifications').filter(inbox).sort((a, b) => b.at - a.at).slice(0, 100),
+        notifications: repo.all('notifications').filter(inbox).filter(alive).sort((a, b) => b.at - a.at).slice(0, 100),
         shipments: isStaff(user) ? repo.all('shipments').sort((a, b) => b.at - a.at) : [],
         campaigns: repo.all('campaigns').filter((c) => c.status !== 'deleted').filter((c) => role === 'manager' || (role === 'admin' ? (c.teamId === 'all' || c.teamId === user.id) : role === 'requester' && c.status === 'open')).sort((a, b) => b.createdAt - a.createdAt),
         confirmations: repo.all('confirmations').filter((c) => role === 'manager' || (role === 'admin' ? c.teamId === user.id : c.userId === user.id)).sort((a, b) => b.at - a.at),
