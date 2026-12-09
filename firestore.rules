@@ -67,7 +67,7 @@ service cloud.firestore {
       allow write: if isManager() || settingUp() || (isBuyer() && id == 'catalog');
     }
 
-    // contador dos códigos CU-AAAA-NNNN
+    // contador do sequencial de 5 dígitos dos códigos de pedido
     match /meta/{id} {
       allow read, write: if isMember() || settingUp();
     }
@@ -128,6 +128,7 @@ service cloud.firestore {
         isManager()
         || (isAdmin() && request.resource.data.teamId == me() && teamBefore(request.resource.data.userId))
         || (isMember() && request.resource.data.userId == me() && request.resource.data.get('teamId', null) == myOwner()));
+      allow list: if isManager(); // reboot do gestor
       allow update: if false;
       allow delete: if isManager() || (isAdmin() && resource.data.get('teamId', null) == me());
     }
@@ -148,6 +149,7 @@ service cloud.firestore {
       allow read: if isMember();
       allow create: if isManager() || (isAdmin() && request.resource.data.teamId == me());
       allow update: if isManager() || (isAdmin() && resource.data.teamId == me() && request.resource.data.teamId == me());
+      allow delete: if isManager(); // reboot do gestor
     }
 
     // confirmações assinadas (id = campanha_colaborador); a imagem da assinatura fica em photos (kind 'signature')
@@ -171,7 +173,7 @@ service cloud.firestore {
 
     // avisos: cada um lê os seus; gestores e compradores dividem as caixas 'role:manager' e 'role:buyer'
     match /notifications/{id} {
-      allow read: if isMember() && (resource.data.userId == me()
+      allow read: if isManager() || isMember() && (resource.data.userId == me()
         || (isManager() && resource.data.userId == 'role:manager')
         || (isBuyer() && resource.data.userId == 'role:buyer'));
       allow create: if isMember();
@@ -184,6 +186,7 @@ service cloud.firestore {
     match /audit/{id} {
       allow read: if isManager();
       allow create: if isMember() || settingUp();
+      allow delete: if isManager(); // reboot do gestor
     }
   }
 }

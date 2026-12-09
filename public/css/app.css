@@ -752,3 +752,8 @@ button.card.kpi:hover { transform: translateY(-1px); box-shadow: var(--shadow-2)
 .flow-now { display: none; font-size: 12px; color: var(--fg-3); margin-top: 6px; }
 .flow-now b { color: var(--fg); }
 @media (max-width: 560px) { .flow.six div { font-size: 0; gap: 0; } .flow-now { display: block; } }
+/* código do pedido: discreto nas tabelas e timbrado no rodapé dos documentos */
+td.rcode { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; white-space: nowrap; }
+td.rcode b { display: block; font-weight: 600; }
+td.rcode span { display: block; font-size: 10.5px; color: var(--fg-3, #8a94a3); }
+.print-doc .doc-stamp { margin-top: 1.5mm; text-align: right; font-family: var(--mono, ui-monospace, monospace); font-size: 6.5pt; letter-spacing: 0.04em; color: #B9C0CA; }

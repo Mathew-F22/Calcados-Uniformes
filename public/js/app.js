@@ -4,8 +4,10 @@ import {
   OPEN_STATUSES, footwearEligibility, footwearForecast, leadStats, stageAge, itemsLabel, addMonths, DAY, shipmentInfo, missingData, guessModel,
   TERM_LOCK_TITLE, TERM_LOCK_TEXT, TERM_DATA_TITLE, TERM_DATA_TEXT, campaignFor, uniformLocked,
   UNIFORMS, ALL_ITEMS, itemById, itemPrice, itemKey, SIZE_KIND, defaultKit, shipmentReport, initialsPassword,
-  codeFor, uniformsFor, ACCESS_LABEL, hasSize, footwearFor,
+  codeFor, uniformsFor, ACCESS_LABEL, hasSize, footwearFor, productCodeText,
 } from './core/service.js';
+// código do produto (SKU do catálogo) mostrado onde antes ficava o protocolo
+const prodCode = (r) => (r.source === 'manual' ? '' : productCodeText(r));
 import { esc, $, $$, fmt, icon, initials, brandMark, toast, openWindow, confirmWindow, closeAllWindows, copyText, barChart, hbars, bindChart, gauge } from './ui.js';
 import { compressImage } from './photos.js';
 
@@ -357,7 +359,7 @@ const VIEWS = {
         </section>
         <section class="card">
           <div class="card-head"><h3>Em andamento</h3><button class="btn btn-plain btn-sm right" data-go="pedidos">Todos</button></div>
-          ${open.length ? open.map((r) => `<button class="row" style="padding:12px 0" data-action="openRequest" data-id="${r.id}"><div class="grow stack" style="gap:8px"><div class="flex between"><b>${esc(itemsLabel(r))}</b><span class="flex">${pill(r.status)}</span></div>${flowBar(r)}${r.sapOrder ? `<div class="small muted">Pedido SAP <b class="num">${esc(r.sapOrder)}</b> · item ${r.items.map((i) => `<b class="num">${esc(i.sapItem)}</b>`).join(', ')}</div>` : r.protocol ? `<div class="small muted">Protocolo <b>${esc(r.protocol)}</b></div>` : ''}</div></button>`).join('')
+          ${open.length ? open.map((r) => `<button class="row" style="padding:12px 0" data-action="openRequest" data-id="${r.id}"><div class="grow stack" style="gap:8px"><div class="flex between"><b>${esc(itemsLabel(r))}</b><span class="flex">${pill(r.status)}</span></div>${flowBar(r)}${r.sapOrder ? `<div class="small muted">Pedido SAP <b class="num">${esc(r.sapOrder)}</b> · item ${r.items.map((i) => `<b class="num">${esc(i.sapItem)}</b>`).join(', ')}</div>` : prodCode(r) ? `<div class="small muted">Código do produto <b class="num">${esc(prodCode(r))}</b></div>` : ''}</div></button>`).join('')
             : empty('checkCircle', 'Nenhum pedido aberto', 'Quando você pedir, cada etapa aparece aqui.')}
         </section>
         <section class="card span-2">
@@ -397,7 +399,7 @@ const VIEWS = {
     const n = S.data.notifications;
     return {
       title: 'Avisos',
-      sub: isBuyer() ? 'Pedidos que chegaram para aprovação e recursos.' : isStaff() ? 'Novos pedidos, recursos, decisões do comprador e mudanças de tamanho.' : 'Decisões, protocolos, números do SAP e retirada.',
+      sub: isBuyer() ? 'Pedidos que chegaram para aprovação e recursos.' : isStaff() ? 'Novos pedidos, recursos, decisões do comprador e mudanças de tamanho.' : 'Decisões, números do SAP e retirada.',
       actions: n.some((x) => !x.read) ? `<button class="btn btn-sm" data-action="markRead">${icon('check')}Marcar como lidos</button>` : '',
       html: n.length ? `<div class="list">${n.map(notifCard).join('')}</div>` : `<section class="card">${empty('bell', 'Sem avisos', 'Tudo em dia.')}</section>`,
     };
@@ -457,14 +459,14 @@ const VIEWS = {
   decididos() {
     const list = S.data.requests.filter((r) => r.buyerAt).sort((a, b) => b.buyerAt - a.buyerAt);
     const q = (S.filters.q || '').toLowerCase();
-    const shown = list.filter((r) => !q || `${r.userName} ${r.code} ${r.protocol} ${r.sapOrder} ${itemsLabel(r)}`.toLowerCase().includes(q));
+    const shown = list.filter((r) => !q || `${r.userName} ${r.code} ${prodCode(r)} ${r.sapOrder} ${itemsLabel(r)}`.toLowerCase().includes(q));
     return {
       title: 'Decididos',
       actions: `<button class="btn btn-sm" data-action="printDecided">${icon('printer')}Imprimir</button>`,
       sub: 'Pedidos que passaram pelo comprador, com a decisão e o andamento depois dela.',
-      html: `<div class="toolbar"><div class="search">${icon('search')}<input class="input" id="d-q" placeholder="Buscar por nome, código, protocolo ou pedido SAP" value="${esc(S.filters.q || '')}"></div></div>
-        <div class="table-wrap"><table class="data"><thead><tr><th>Decidido em</th><th>Código</th><th>Colaborador</th><th>Itens</th><th>Protocolo</th><th>Decisão</th><th>Situação</th><th>Pedido SAP</th></tr></thead><tbody>
-        ${shown.map((r) => `<tr data-action="openRequest" data-id="${r.id}"><td>${fmt.dt(r.buyerAt)}</td><td>${esc(r.code)}</td><td><b>${esc(r.userName)}</b></td><td>${esc(itemsLabel(r))}</td><td>${esc(r.protocol || '—')}</td><td>${r.buyerDecision === 'approve' ? '<span class="pill delivered">Aprovado</span>' : '<span class="pill declined">Recusado</span>'}</td><td>${pill(r.status)}</td><td class="num">${esc(r.sapOrder || '—')}</td></tr>`).join('')}</tbody></table></div>
+      html: `<div class="toolbar"><div class="search">${icon('search')}<input class="input" id="d-q" placeholder="Buscar por nome, código, código do produto ou pedido SAP" value="${esc(S.filters.q || '')}"></div></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th>Decidido em</th><th>Código</th><th>Colaborador</th><th>Itens</th><th>Cód. produto</th><th>Decisão</th><th>Situação</th><th>Pedido SAP</th></tr></thead><tbody>
+        ${shown.map((r) => `<tr data-action="openRequest" data-id="${r.id}"><td>${fmt.dt(r.buyerAt)}</td><td class="rcode">${codeCell(r.code)}</td><td><b>${esc(r.userName)}</b></td><td>${esc(itemsLabel(r))}</td><td class="num">${esc(prodCode(r) || '—')}</td><td>${r.buyerDecision === 'approve' ? '<span class="pill delivered">Aprovado</span>' : '<span class="pill declined">Recusado</span>'}</td><td>${pill(r.status)}</td><td class="num">${esc(r.sapOrder || '—')}</td></tr>`).join('')}</tbody></table></div>
         ${shown.length ? '' : empty('list', 'Sem decisões', '')}`,
       mount: searchMount('#d-q'),
     };
@@ -560,7 +562,7 @@ const VIEWS = {
     const cur = tabs.find((t) => t[0] === S.wfTab) || tabs[0];
     const list = S.data.requests.filter(cur[2]).sort((a, b) => a.createdAt - b.createdAt);
     const hints = {
-      adm: 'Confira o pedido e as fotos. Para seguir, registre a requisição com o número de protocolo: o pedido vai para o comprador. Pedidos extraordinários dependem da sua aprovação aqui.',
+      adm: 'Confira o pedido e as fotos. Para seguir, envie ao comprador: o código do produto do catálogo vai junto. Pedidos extraordinários dependem da sua aprovação aqui.',
       buyer: 'Aguardando o comprador aprovar ou recusar. A recusa vem sempre com justificativa.',
       sap: 'Aprovados pelo comprador. Informe o número do pedido SAP (10 caracteres) e o código do item (10 dígitos): o colaborador recebe na hora.',
       pickup: 'Pedido emitido. Libere a retirada quando o item chegar e registre a data de retirada (ela define a próxima troca de calçado).',
@@ -584,18 +586,18 @@ const VIEWS = {
     const since = f.period === 'all' ? 0 : Date.now() - Number(f.period) * DAY;
     const q = (f.q || '').toLowerCase();
     const rows = S.data.requests.filter((r) => (f.status === 'all' || r.status === f.status) && (f.kind === 'all' || r.kind === f.kind) && r.createdAt >= since
-      && (!q || `${r.userName} ${r.matricula} ${r.code} ${r.protocol || ''} ${r.sapOrder || ''} ${itemsLabel(r)}`.toLowerCase().includes(q)));
+      && (!q || `${r.userName} ${r.matricula} ${r.code} ${prodCode(r)} ${r.sapOrder || ''} ${itemsLabel(r)}`.toLowerCase().includes(q)));
     S.histRows = rows;
     return {
       title: 'Histórico',
       sub: `${rows.length} pedido${rows.length === 1 ? '' : 's'} no filtro`,
       actions: `<button class="btn btn-sm" data-action="exportCsv">${icon('download')}CSV</button><button class="btn btn-sm" data-action="printHistory">${icon('printer')}Imprimir</button>`,
-      html: `<div class="toolbar"><div class="search">${icon('search')}<input class="input" id="h-q" placeholder="Buscar por nome, matrícula, código, protocolo ou SAP" value="${esc(f.q || '')}"></div>
+      html: `<div class="toolbar"><div class="search">${icon('search')}<input class="input" id="h-q" placeholder="Buscar por nome, matrícula, código, código do produto ou SAP" value="${esc(f.q || '')}"></div>
         <select class="input" id="h-st" style="width:auto"><option value="all">Todas as situações</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <select class="input" id="h-k" style="width:auto"><option value="all">Calçado e uniforme</option><option value="footwear" ${f.kind === 'footwear' ? 'selected' : ''}>Calçado</option><option value="uniform" ${f.kind === 'uniform' ? 'selected' : ''}>Uniforme</option></select>
         <div class="segmented">${[['30', '30 d'], ['180', '6 m'], ['365', '1 ano'], ['all', 'Tudo']].map(([k, l]) => `<button data-action="period" data-v="${k}" aria-pressed="${f.period === k}">${l}</button>`).join('')}</div></div>
-        <div class="table-wrap"><table class="data"><thead><tr><th>Data</th><th>Código</th><th>Colaborador</th>${isManager() ? '<th>ADM</th>' : ''}<th>Itens</th><th>Tipo</th><th>Protocolo</th><th>Situação</th><th>Pedido SAP</th><th>Retirada</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr data-action="openRequest" data-id="${r.id}"><td>${fmt.dt(r.createdAt)}</td><td>${esc(r.code)}</td><td><b>${esc(r.userName)}</b> <span class="muted small">${esc(r.matricula)}</span></td>${isManager() ? `<td>${esc(r.teamName || '—')}</td>` : ''}<td>${esc(itemsLabel(r))}</td><td>${r.source === 'manual' ? '<span class="pill neutral">Histórico</span>' : r.extraordinary ? extraPill(r) : '<span class="pill neutral">No prazo</span>'}</td><td>${esc(r.protocol || '—')}</td><td>${pill(r.status)}</td><td class="num">${esc(r.sapOrder || '—')}</td><td>${r.deliveredAt ? fmt.dateY(r.deliveredAt) : '—'}</td></tr>`).join('')}</tbody></table></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th>Data</th><th>Código</th><th>Colaborador</th>${isManager() ? '<th>ADM</th>' : ''}<th>Itens</th><th>Tipo</th><th>Cód. produto</th><th>Situação</th><th>Pedido SAP</th><th>Retirada</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr data-action="openRequest" data-id="${r.id}"><td>${fmt.dt(r.createdAt)}</td><td class="rcode">${codeCell(r.code)}</td><td><b>${esc(r.userName)}</b> <span class="muted small">${esc(r.matricula)}</span></td>${isManager() ? `<td>${esc(r.teamName || '—')}</td>` : ''}<td>${esc(itemsLabel(r))}</td><td>${r.source === 'manual' ? '<span class="pill neutral">Histórico</span>' : r.extraordinary ? extraPill(r) : '<span class="pill neutral">No prazo</span>'}</td><td class="num">${esc(prodCode(r) || '—')}</td><td>${pill(r.status)}</td><td class="num">${esc(r.sapOrder || '—')}</td><td>${r.deliveredAt ? fmt.dateY(r.deliveredAt) : '—'}</td></tr>`).join('')}</tbody></table></div>
         ${rows.length ? '' : empty('list', 'Nenhum pedido no filtro', '')}`,
       mount(root) {
         searchMount('#h-q')(root);
@@ -698,7 +700,7 @@ const VIEWS = {
     const groups = [];
     if (isStaff()) {
       groups.push(group('Pedidos', [
-        row('c-orange', 'inbox', 'Pedidos pendentes', 'Nome, matrícula, data, protocolo, nº SAP, foto anexada, turno, linha e ADM', 'data-action="printPending"', `${pend}`),
+        row('c-orange', 'inbox', 'Pedidos pendentes', 'Nome, matrícula, data, código do produto, nº SAP, foto anexada, turno, linha e ADM', 'data-action="printPending"', `${pend}`),
         row('c-blue', 'list', 'Histórico de pedidos', 'Todos os pedidos com situação e números SAP', 'data-action="printHistory"'),
         row('c-gray', 'download', 'Planilha de pedidos (CSV)', 'Abre no Excel', 'data-action="exportCsv"'),
       ]));
@@ -1062,6 +1064,11 @@ const VIEWS = {
           <button type="button" class="btn" data-action="purgePhotos">${icon('image')}Apagar fotos antigas</button>
           <p class="hint" style="margin:0">As fotos ocupam a maior parte do espaço gratuito. Apagar as de pedidos encerrados há mais de 12 meses mantém o sistema leve; o pedido continua no histórico.</p>
         </section>
+        ${isManager() ? `<section class="card stack" style="align-content:start">
+          <div class="card-head"><h3>Reboot (fim dos testes)</h3></div>
+          <p class="hint" style="margin:0">Zera pedidos e histórico de compra de cada colaborador, fotos, remessas e assinaturas, avisos, mudanças de tamanho, auditoria e o sequencial dos códigos. <b>Colaboradores, catálogo, calçados e parâmetros não são apagados.</b></p>
+          <button type="button" class="btn btn-danger" data-action="reboot">${icon('refresh')}Reboot do sistema</button>
+        </section>` : ''}
         <div class="span-2 flex" style="justify-content:flex-end"><button class="btn btn-primary">Salvar parâmetros</button></div>
       </form>`,
       mount(root) {
@@ -1174,7 +1181,7 @@ function requestFormHTML(u, d) {
 function sideSummary(u, d) {
   return `<div class="stack" style="align-content:start">
     <section class="card"><div class="card-head"><h3>Como funciona</h3></div>
-      <div class="timeline">${[['Você envia', 'Com fotos e a sua justificativa.'], ['ADM analisa', 'Registra a requisição e informa o protocolo.'], ['Comprador decide', 'Aprova ou recusa com o motivo.'], ['Pedido SAP', 'Você recebe o nº do pedido SAP.'], ['Retirada', d.kind === 'footwear' ? 'A data da retirada conta para a próxima troca.' : 'Você confirma quando retirar.']].map(([t, s2]) => `<div class="tl-item"><div class="tl-dot"></div><div><div class="tl-t">${t}</div><div class="tl-s">${s2}</div></div></div>`).join('')}</div>
+      <div class="timeline">${[['Você envia', 'Com fotos e a sua justificativa.'], ['ADM analisa', 'Registra a requisição com o código do produto.'], ['Comprador decide', 'Aprova ou recusa com o motivo.'], ['Pedido SAP', 'Você recebe o nº do pedido SAP.'], ['Retirada', d.kind === 'footwear' ? 'A data da retirada conta para a próxima troca.' : 'Você confirma quando retirar.']].map(([t, s2]) => `<div class="tl-item"><div class="tl-dot"></div><div><div class="tl-t">${t}</div><div class="tl-s">${s2}</div></div></div>`).join('')}</div>
       <p class="hint" style="margin:0">Se for recusado, você pode pedir recurso uma vez, explicando o motivo.</p></section>
     <section class="card"><div class="card-head"><h3>${esc(u.name)}</h3></div>${sizeTiles(u, { compact: true })}</section>
   </div>`;
@@ -1254,7 +1261,7 @@ const ACTIONS = {
         <div class="error-text" id="act-e"></div><div class="flex" style="justify-content:flex-end"><button class="btn btn-danger" data-do="bdecline">${icon('xCircle')}Recusar</button><button class="btn btn-ok" data-do="bapprove">${icon('checkCircle')}Aprovar</button></div></div>`;
     } else if (isStaff() && canActOn(r)) {
       if (['pending_adm', 'appeal'].includes(r.status)) actionsHtml = `<div class="card stack" style="background:var(--surface-2);box-shadow:none"><div class="card-head"><h3>${r.status === 'appeal' ? 'Analisar recurso' : 'Análise do ADM'}</h3></div>
-        <div class="field"><label for="ad-p">Número de protocolo da requisição</label><input class="input" id="ad-p" value="${esc(r.protocol || '')}" autocomplete="off" autocapitalize="characters"><span class="hint">Aparece no workflow do colaborador.</span></div>
+        <div class="field"><label>Código do produto (catálogo)</label><div class="input num" style="background:transparent">${esc(prodCode(r) || 'sem código no catálogo')}</div><span class="hint">Vai junto para o comprador e aparece no workflow do colaborador.</span></div>
         <div class="field"><label for="ad-n">Observação (obrigatória para recusar)</label><textarea class="input" id="ad-n" rows="2" maxlength="600"></textarea></div>
         <div class="error-text" id="act-e"></div><div class="flex" style="justify-content:flex-end"><button class="btn btn-danger" data-do="adecline">${icon('xCircle')}${r.status === 'appeal' ? 'Negar recurso' : 'Recusar'}</button><button class="btn btn-primary" data-do="aforward">${icon('send')}Enviar ao comprador</button></div></div>`;
       if (['approved', 'ordered', 'ready'].includes(r.status)) actionsHtml = `<div class="card stack" style="background:var(--surface-2);box-shadow:none"><div class="card-head"><h3>Devolutiva SAP</h3></div>
@@ -1290,7 +1297,7 @@ const ACTIONS = {
           ${r.items.map((it) => `<dt>${esc(it.piece === 'footwear' ? 'Calçado' : PIECES[it.piece])}</dt><dd>${it.piece === 'footwear' ? `${esc(it.label)} · nº ${esc(sizeLabel(it.size, it.sizeNote))}` : `${it.qty}× tamanho ${esc(sizeLabel(it.size, it.sizeNote))}`}${(isStaff() || isBuyer()) && (it.itemCode || it.brand || (it.piece === 'footwear' && footwearById(it.model)?.brand)) ? `<div class="small muted">${[it.brand || (it.piece === 'footwear' ? footwearById(it.model)?.brand : ''), it.itemCode ? `cód. ${it.itemCode}` : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</dd>`).join('')}
           ${isManager() || isBuyer() ? `<dt>Valor estimado</dt><dd>${fmt.money(r.items.reduce((a, it) => a + itemPrice(it) * (it.qty || 1), 0))} <span class="muted small">pelo preço do catálogo</span></dd>` : ''}
           <dt>Tipo</dt><dd>${r.extraordinary ? `Extraordinário${r.extraReason ? ` · ${esc(r.extraReason)}` : ''}` : 'Troca no prazo'}</dd>
-          <dt>Protocolo</dt><dd>${esc(r.protocol || '—')}${r.admByName ? ` · ${esc(r.admByName)}` : ''}</dd>
+          <dt>Código do produto</dt><dd>${esc(prodCode(r) || '—')}${r.admByName ? ` · ${esc(r.admByName)}` : ''}</dd>
           ${r.buyerAt ? `<dt>Comprador</dt><dd>${esc(r.buyerName)} · ${r.buyerDecision === 'approve' ? 'aprovou' : 'recusou'} em ${fmt.dt(r.buyerAt)}</dd>` : ''}
           ${r.deliveredAt ? `<dt>Retirada</dt><dd>${fmt.dateY(r.deliveredAt)}</dd>` : ''}
           ${!own && r.kind === 'footwear' ? `<dt>Troca anterior</dt><dd>${lastFoot ? `${fmt.dateY(lastFoot.deliveredAt)} (${Math.round((r.createdAt - lastFoot.deliveredAt) / (30.44 * DAY))} meses antes do pedido)` : 'sem registro'}</dd><dt>Pedidos em 12 meses</dt><dd>${yearCount}</dd>` : ''}
@@ -1319,7 +1326,7 @@ const ACTIONS = {
           const a = b.dataset.do;
           if (a === 'bapprove') run('buyerDecide', { id: r.id, decision: 'approve', note: $('#bd-n', win).value }, 'Pedido aprovado', b);
           if (a === 'bdecline') run('buyerDecide', { id: r.id, decision: 'decline', note: $('#bd-n', win).value }, 'Pedido recusado', b);
-          if (a === 'aforward') run('admReview', { id: r.id, decision: 'forward', protocol: $('#ad-p', win).value, note: $('#ad-n', win).value }, 'Enviado ao comprador', b);
+          if (a === 'aforward') run('admReview', { id: r.id, decision: 'forward', note: $('#ad-n', win).value }, 'Enviado ao comprador', b);
           if (a === 'adecline') run('admReview', { id: r.id, decision: 'decline', note: $('#ad-n', win).value }, 'Pedido recusado', b);
           if (a === 'sap') run('setSap', { id: r.id, sapOrder: $('#sp-o', win).value, sapItems: r.items.map((_, i) => $(`#sp-i${i}`, win).value) }, 'Números SAP enviados ao colaborador', b);
           if (a === 'ready') run('markReady', { id: r.id }, 'Retirada liberada', b);
@@ -1327,7 +1334,7 @@ const ACTIONS = {
           if (a === 'pickup') run('markDelivered', { id: r.id }, 'Retirada confirmada', b);
           if (a === 'appeal') run('appeal', { id: r.id, text: $('#ap-t', win).value }, 'Recurso enviado', b);
           if (a === 'person') { close(); ACTIONS.openUser({ id: r.userId }); }
-          if (a === 'print') printRequests([r], { title: `Pedido ${r.code}`, photos: 'all' });
+          if (a === 'print') printRequests([r], { title: '', photos: 'all' });
           if (a === 'cancel') {
             if (!(await confirmWindow({ title: 'Cancelar pedido', message: `Cancelar o pedido <b>${esc(r.code)}</b>? Esta ação não pode ser desfeita.`, confirmLabel: 'Cancelar pedido', danger: true }))) return;
             run('cancelRequest', { id: r.id }, 'Pedido cancelado');
@@ -1431,9 +1438,9 @@ const ACTIONS = {
 
   exportCsv() {
     const rows = S.histRows || S.data.requests;
-    const head = ['codigo', 'data_hora', 'colaborador', 'matricula', 'setor', 'turno', 'time', 'tipo', 'itens', 'tamanhos', 'extraordinario', 'especial', 'justificativa', 'protocolo', 'situacao', 'comprador', 'decisao_comprador', 'motivo_recusa', 'recurso', 'pedido_sap', 'codigos_item', 'retirada'];
+    const head = ['codigo', 'data_hora', 'colaborador', 'matricula', 'setor', 'turno', 'time', 'tipo', 'itens', 'tamanhos', 'extraordinario', 'especial', 'justificativa', 'codigo_produto', 'situacao', 'comprador', 'decisao_comprador', 'motivo_recusa', 'recurso', 'pedido_sap', 'codigos_item', 'retirada'];
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = [head.join(';'), ...rows.map((r) => [r.code, fmt.dt(r.createdAt), r.userName, r.matricula, r.sector, r.shift, r.teamName, r.kind === 'uniform' ? 'uniforme' : 'calçado', r.items.map((i) => (i.piece === 'footwear' ? i.label : `${i.qty}x ${PIECES[i.piece]}`)).join(' + '), r.items.map((i) => sizeLabel(i.size, i.sizeNote)).join(' + '), r.extraordinary ? 'sim' : 'não', r.special ? (r.special.mode === 'declaration' ? 'declaração' : 'botton/laudo') : '', r.justification, r.protocol, STATUS[r.status], r.buyerName, r.buyerDecision === 'approve' ? 'aprovado' : r.buyerDecision === 'decline' ? 'recusado' : '', r.decisionNote, r.appealText, r.sapOrder, r.items.map((i) => i.sapItem || '').join(' + '), r.deliveredAt ? fmt.dateY(r.deliveredAt) : ''].map(q).join(';'))].join('\n');
+    const csv = [head.join(';'), ...rows.map((r) => [r.code, fmt.dt(r.createdAt), r.userName, r.matricula, r.sector, r.shift, r.teamName, r.kind === 'uniform' ? 'uniforme' : 'calçado', r.items.map((i) => (i.piece === 'footwear' ? i.label : `${i.qty}x ${PIECES[i.piece]}`)).join(' + '), r.items.map((i) => sizeLabel(i.size, i.sizeNote)).join(' + '), r.extraordinary ? 'sim' : 'não', r.special ? (r.special.mode === 'declaration' ? 'declaração' : 'botton/laudo') : '', r.justification, prodCode(r), STATUS[r.status], r.buyerName, r.buyerDecision === 'approve' ? 'aprovado' : r.buyerDecision === 'decline' ? 'recusado' : '', r.decisionNote, r.appealText, r.sapOrder, r.items.map((i) => i.sapItem || '').join(' + '), r.deliveredAt ? fmt.dateY(r.deliveredAt) : ''].map(q).join(';'))].join('\n');
     downloadOrCopy(`pedidos-epi-${new Date().toISOString().slice(0, 10)}.csv`, '﻿' + csv, 'text/csv');
   },
   sizesCsv() {
@@ -1563,6 +1570,10 @@ const ACTIONS = {
   async backup() {
     try { const r = await S.api.call('exportBackup'); downloadOrCopy(`epi-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(r.backup, null, 1), 'application/json'); } catch (e) { toast(e.message, 'err'); }
   },
+  reboot() {
+    if (!isManager()) return;
+    passwordAction({ title: 'Reboot do sistema', message: 'Isto apaga <b>todos os pedidos, históricos de compra, fotos, remessas, assinaturas, avisos, mudanças de tamanho e a auditoria</b>, e o sequencial volta para 00001. <b>Colaboradores, catálogo, calçados e parâmetros continuam.</b> Não dá para desfazer.', confirmLabel: 'Fazer o reboot', run: async (password) => { await S.api.call('reboot', { password }); }, done: 'Reboot concluído. O sistema começa do zero.' });
+  },
   purgePhotos() {
     passwordAction({ title: 'Apagar fotos antigas', message: 'As fotos de pedidos <b>retirados, recusados ou cancelados há mais de 12 meses</b> serão apagadas. Os pedidos continuam no histórico, sem as fotos.', confirmLabel: 'Apagar fotos', run: async (password) => { const r = await S.api.call('purgePhotos', { months: 12, password }); toast(`${r.photos} fotos apagadas`, 'info'); }, done: 'Limpeza concluída' });
   },
@@ -1685,7 +1696,7 @@ function userForm(u, opts = {}) {
     foot: `<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="uf-ok">${isNew ? 'Cadastrar' : 'Salvar'}</button>`,
     onMount(win, close) {
       let r = u.role || 'requester';
-      const hints = { requester: 'Colaborador: pede calçado e uniforme pelo app e mantém os próprios tamanhos.', admin: 'ADM: cadastra e gere só os colaboradores que adicionar; registra as requisições com protocolo.', buyer: 'Comprador: recebe as requisições de todos os times e aprova ou recusa com justificativa.', manager: 'Gestor: acesso total, vê todos os times.' };
+      const hints = { requester: 'Colaborador: pede calçado e uniforme pelo app e mantém os próprios tamanhos.', admin: 'ADM: cadastra e gere só os colaboradores que adicionar; registra as requisições e envia ao comprador.', buyer: 'Comprador: recebe as requisições de todos os times e aprova ou recusa com justificativa.', manager: 'Gestor: acesso total, vê todos os times.' };
       const sync = () => {
         $('#uf-rh', win).textContent = isManager() ? hints[r] : '';
         const of = $('#uf-ownf', win); if (of) of.style.display = r === 'requester' ? '' : 'none';
@@ -1756,11 +1767,15 @@ const docPerson = (name, mat) => `<b>${esc(name || '—')}</b><span class="sub-t
 const docPlace = (u) => `${esc([u.sector, u.shift].filter(Boolean).join(' · ') || '—')}${u.workTeam ? `<span class="sub-t">Time ${esc(u.workTeam)}</span>` : ''}`;
 const docMiss = (list) => (list.length ? list.map((x) => `<span class="tag-t bad">${esc(x)}</span>`).join('') : '<span class="tag-t ok">completo</span>');
 const docStatus = (s) => `<span class="tag-t ${s === 'delivered' ? 'ok' : s === 'declined' || s === 'cancelled' ? 'bad' : ''}">${esc(STATUS[s] || s)}</span>`;
-function printDoc(html, orientation = 'portrait') {
+// código do pedido nas tabelas: bloco do item em destaque, rastreio e sequencial menores embaixo
+const codeCell = (c) => { const i = String(c || '').indexOf('-'); return i < 0 ? esc(c || '—') : `<b>${esc(c.slice(0, i))}</b><span>${esc(c.slice(i))}</span>`; };
+// nome do documento de um pedido (o código fica timbrado no rodapé, em cinza claro)
+const docName = (r) => (r.extraordinary ? 'Pedido de compra extraordinário' : 'Pedido de compra');
+function printDoc(html, orientation = 'portrait', stamp = '') {
   const now = new Date().toLocaleString('pt-BR');
   // papel timbrado: marca, sistema e unidade no topo; emissão e uso interno no fim
   const letter = `<header class="doc-letter"><div class="dl-brand">${brandMark(30).replace(/url\(#bm-g\)/g, "#0B3A78")}<div><b>Electrolux Group</b><span>Segurança do Trabalho · Calçados e Uniformes</span></div></div><div class="dl-plant"><b>${esc(settings().plantName || '')}</b><span>Documento de uso interno</span></div></header>`;
-  const foot = `<footer class="doc-foot"><span>Emitido em ${now} por ${esc(S.data.user.name)} (${esc(ROLE_LABEL[S.data.user.role] || '')})</span><span>Calçados e Uniformes · Electrolux Group</span></footer>`;
+  const foot = `<footer class="doc-foot"><span>Emitido em ${now} por ${esc(S.data.user.name)} (${esc(ROLE_LABEL[S.data.user.role] || '')})</span><span>Calçados e Uniformes · Electrolux Group</span></footer>${stamp ? `<div class="doc-stamp">${esc(stamp)}</div>` : ''}`;
   const doc = `${letter}${html}${foot}`;
   $('#print-root').innerHTML = `<style>@media print { @page { size: A4 ${orientation}; margin: 11mm 11mm 12mm; } .print-doc { padding: 0 !important; } }</style><div class="print-doc ${orientation}">${doc}</div>`;
   const title = (html.match(/<h1>([\s\S]*?)<\/h1>/) || [])[1]?.replace(/<[^>]+>/g, '') || 'Documento';
@@ -1808,17 +1823,17 @@ async function printRequests(rows, { title, photos = 'none' }) {
   if (single) {
     const r = rows[0];
     const kv = (pairs) => `<table class="dt kv"><tbody>${pairs.filter(Boolean).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`;
-    printDoc(`${docHead(`Pedido ${esc(r.code)}`, [esc(title), `solicitado em ${fmt.dt(r.createdAt)}`, r.extraordinary ? 'extraordinário' : 'no prazo', docStatus(r.status)])}
+    printDoc(`${docHead(docName(r), [title ? esc(title) : '', `solicitado em ${fmt.dt(r.createdAt)}`, r.extraordinary ? 'extraordinário' : 'no prazo', docStatus(r.status)])}
       <div class="cols-2">
         <div><h2>Colaborador</h2>${kv([['Nome', `<b>${esc(r.userName)}</b>`], ['Matrícula', `<span class="mono">${esc(r.matricula)}</span>`], ['Linha · turno', esc([r.sector, r.shift].filter(Boolean).join(' · ') || '—')], ['Time', esc(workTeam(r))], ['Administrador', esc(admName(r))]])}</div>
-        <div><h2>Pedido</h2>${kv([['Itens', items(r)], ['Protocolo (ADM)', esc(r.protocol || '—')], ['Pedido SAP', sap(r)], ['Comprador', r.buyerAt ? `${esc(r.buyerName)} · ${r.buyerDecision === 'approve' ? 'aprovou' : 'recusou'} em ${fmt.dt(r.buyerAt)}${r.buyerNote ? `<span class="sub-t">${esc(r.buyerNote)}</span>` : ''}` : '—'], r.deliveredAt && ['Retirada', fmt.dt(r.deliveredAt)]])}</div>
+        <div><h2>Pedido</h2>${kv([['Itens', items(r)], ['Código do produto', esc(prodCode(r) || '—')], ['Pedido SAP', sap(r)], ['Comprador', r.buyerAt ? `${esc(r.buyerName)} · ${r.buyerDecision === 'approve' ? 'aprovou' : 'recusou'} em ${fmt.dt(r.buyerAt)}${r.buyerNote ? `<span class="sub-t">${esc(r.buyerNote)}</span>` : ''}` : '—'], r.deliveredAt && ['Retirada', fmt.dt(r.deliveredAt)]])}</div>
       </div>
       <h2>Justificativa</h2><p class="doc-text">${esc(r.justification || '—')}</p>
       ${r.special ? `<h2>Calçado especial</h2><p class="doc-text">${r.special.mode === 'declaration' ? `Declaração aceita em ${fmt.dt(r.special.at)}: ${esc(r.special.text)}` : 'Foto do botton ou laudo médico anexada.'}</p>` : ''}
       ${r.decisionNote && r.status === 'declined' ? `<h2>Motivo da recusa</h2><p class="doc-text">${esc(r.decisionNote)}</p>` : ''}
       ${(pics.get(r.id) || []).length ? `<h2>Imagens anexadas</h2><div class="doc-pics">${pics.get(r.id).map((p) => `<img src="${p.data}" alt="">`).join('')}</div>` : ''}
       <h2>Histórico</h2><table class="dt"><colgroup><col style="width:30mm"><col style="width:52mm"><col style="width:40mm"><col></colgroup><thead><tr><th>Data</th><th>O que aconteceu</th><th>Por</th><th>Observação</th></tr></thead><tbody>${(r.history || []).map((h) => `<tr><td>${fmt.dt(h.at)}</td><td>${esc(h.action)}</td><td>${esc(h.byName)}</td><td>${esc(h.note || '')}</td></tr>`).join('')}</tbody></table>
-      <div class="sign"><div>Colaborador<br><b>${esc(r.userName)}</b></div><div>Administrador<br><b>${esc(admName(r))}</b></div></div>`, 'portrait');
+      <div class="sign"><div>Colaborador<br><b>${esc(r.userName)}</b></div><div>Administrador<br><b>${esc(admName(r))}</b></div></div>`, 'portrait', r.code);
     return;
   }
   const withPics = photos !== 'none';
@@ -1833,8 +1848,8 @@ async function printRequests(rows, { title, photos = 'none' }) {
     ])}
     <div class="st-row">${Object.entries(counts).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, v]) => `<span><b>${v}</b>${esc(STATUS[k])}</span>`).join('')}</div>
     <table class="dt"><colgroup><col style="width:9mm">${withPics ? '<col style="width:22mm">' : ''}<col style="width:30mm"><col style="width:42mm"><col style="width:44mm"><col><col style="width:36mm"><col style="width:32mm"></colgroup>
-    <thead><tr><th class="c">#</th>${withPics ? '<th>Foto</th>' : ''}<th>Pedido</th><th>Colaborador</th><th>Linha · turno · ADM</th><th>Itens e tamanhos</th><th>Protocolo · SAP</th><th>Situação</th></tr></thead><tbody>
-    ${rows.map((r, i) => { const p = (pics.get(r.id) || [])[0]; return `<tr><td class="c muted-t">${i + 1}</td>${withPics ? `<td>${p ? `<img class="thumb" src="${p.data}" alt="">` : '<span class="muted-t">sem foto</span>'}</td>` : ''}<td><b class="mono">${esc(r.code)}</b><span class="sub-t">${fmt.dt(r.createdAt)}</span>${r.extraordinary ? '<span class="tag-t warn">extraordinário</span>' : ''}</td><td>${docPerson(r.userName, r.matricula)}</td><td>${esc([r.sector, r.shift].filter(Boolean).join(' · ') || '—')}<span class="sub-t">${workTeam(r) !== '—' ? `Time ${esc(workTeam(r))} · ` : ''}${esc(admName(r))}</span></td><td>${items(r)}</td><td>${r.protocol ? esc(r.protocol) : '<span class="muted-t">sem protocolo</span>'}<span class="sub-t">${r.sapOrder ? `SAP ${esc(r.sapOrder)}` : 'sem pedido SAP'}</span></td><td>${docStatus(r.status)}</td></tr>`; }).join('')}
+    <thead><tr><th class="c">#</th>${withPics ? '<th>Foto</th>' : ''}<th>Pedido</th><th>Colaborador</th><th>Linha · turno · ADM</th><th>Itens e tamanhos</th><th>Cód. produto · SAP</th><th>Situação</th></tr></thead><tbody>
+    ${rows.map((r, i) => { const p = (pics.get(r.id) || [])[0]; return `<tr><td class="c muted-t">${i + 1}</td>${withPics ? `<td>${p ? `<img class="thumb" src="${p.data}" alt="">` : '<span class="muted-t">sem foto</span>'}</td>` : ''}<td><b class="mono">${esc(r.code)}</b><span class="sub-t">${fmt.dt(r.createdAt)}</span>${r.extraordinary ? '<span class="tag-t warn">extraordinário</span>' : ''}</td><td>${docPerson(r.userName, r.matricula)}</td><td>${esc([r.sector, r.shift].filter(Boolean).join(' · ') || '—')}<span class="sub-t">${workTeam(r) !== '—' ? `Time ${esc(workTeam(r))} · ` : ''}${esc(admName(r))}</span></td><td>${items(r)}</td><td>${prodCode(r) ? `<span class="mono">${esc(prodCode(r))}</span>` : '<span class="muted-t">sem código</span>'}<span class="sub-t">${r.sapOrder ? `SAP ${esc(r.sapOrder)}` : 'sem pedido SAP'}</span></td><td>${docStatus(r.status)}</td></tr>`; }).join('')}
     </tbody></table>`, 'landscape');
 }
 
