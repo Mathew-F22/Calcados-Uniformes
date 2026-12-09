@@ -1262,6 +1262,7 @@ const ACTIONS = {
     } else if (isStaff() && canActOn(r)) {
       if (['pending_adm', 'appeal'].includes(r.status)) actionsHtml = `<div class="card stack" style="background:var(--surface-2);box-shadow:none"><div class="card-head"><h3>${r.status === 'appeal' ? 'Analisar recurso' : 'Análise do ADM'}</h3></div>
         <div class="field"><label>Código do produto (catálogo)</label><div class="input num" style="background:transparent">${esc(prodCode(r) || 'sem código no catálogo')}</div><span class="hint">Vai junto para o comprador e aparece no workflow do colaborador.</span></div>
+        <div class="field"><label for="ad-s">Número do pedido SAP (10 caracteres)</label><input class="input num" id="ad-s" maxlength="10" value="${esc(r.sapOrder || '')}" autocomplete="off" autocapitalize="characters" style="font-family:var(--mono);letter-spacing:.08em"><span class="hint">Obrigatório para enviar ao comprador.</span></div>
         <div class="field"><label for="ad-n">Observação (obrigatória para recusar)</label><textarea class="input" id="ad-n" rows="2" maxlength="600"></textarea></div>
         <div class="error-text" id="act-e"></div><div class="flex" style="justify-content:flex-end"><button class="btn btn-danger" data-do="adecline">${icon('xCircle')}${r.status === 'appeal' ? 'Negar recurso' : 'Recusar'}</button><button class="btn btn-primary" data-do="aforward">${icon('send')}Enviar ao comprador</button></div></div>`;
       if (['approved', 'ordered', 'ready'].includes(r.status)) actionsHtml = `<div class="card stack" style="background:var(--surface-2);box-shadow:none"><div class="card-head"><h3>Devolutiva SAP</h3></div>
@@ -1326,7 +1327,7 @@ const ACTIONS = {
           const a = b.dataset.do;
           if (a === 'bapprove') run('buyerDecide', { id: r.id, decision: 'approve', note: $('#bd-n', win).value }, 'Pedido aprovado', b);
           if (a === 'bdecline') run('buyerDecide', { id: r.id, decision: 'decline', note: $('#bd-n', win).value }, 'Pedido recusado', b);
-          if (a === 'aforward') run('admReview', { id: r.id, decision: 'forward', note: $('#ad-n', win).value }, 'Enviado ao comprador', b);
+          if (a === 'aforward') run('admReview', { id: r.id, decision: 'forward', sapOrder: $('#ad-s', win).value, note: $('#ad-n', win).value }, 'Enviado ao comprador', b);
           if (a === 'adecline') run('admReview', { id: r.id, decision: 'decline', note: $('#ad-n', win).value }, 'Pedido recusado', b);
           if (a === 'sap') run('setSap', { id: r.id, sapOrder: $('#sp-o', win).value, sapItems: r.items.map((_, i) => $(`#sp-i${i}`, win).value) }, 'Números SAP enviados ao colaborador', b);
           if (a === 'ready') run('markReady', { id: r.id }, 'Retirada liberada', b);
