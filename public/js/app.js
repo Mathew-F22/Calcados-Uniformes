@@ -1772,8 +1772,18 @@ const docStatus = (s) => `<span class="tag-t ${s === 'delivered' ? 'ok' : s === 
 const codeCell = (c) => { const i = String(c || '').indexOf('-'); return i < 0 ? esc(c || '—') : `<b>${esc(c.slice(0, i))}</b><span>${esc(c.slice(i))}</span>`; };
 // nome do documento de um pedido (o código fica timbrado no rodapé, em cinza claro)
 const docName = (r) => (r.extraordinary ? 'Pedido de compra extraordinário' : 'Pedido de compra');
-function printDoc(html, orientation = 'portrait', stamp = '') {
+function printDoc(html, orientation = 'portrait', stamp = '', { onePage = false } = {}) {
   const now = new Date().toLocaleString('pt-BR');
+  // documento do pedido: uma folha A4, sem a linha de Segurança do Trabalho; "uso interno" no rodapé à esquerda e o código à direita
+  if (onePage) {
+    const letter1 = `<header class="doc-letter"><div class="dl-brand">${brandMark(30).replace(/url\(#bm-g\)/g, "#0B3A78")}<div><b>Electrolux Group</b></div></div><div class="dl-plant"><b>${esc(settings().plantName || '')}</b></div></header>`;
+    const foot1 = `<footer class="doc-foot one"><span><b>Documento de uso interno</b><br>Emitido em ${now} por ${esc(S.data.user.name)} (${esc(ROLE_LABEL[S.data.user.role] || '')})</span>${stamp ? `<span class="doc-stamp">${esc(stamp)}</span>` : ''}</footer>`;
+    const doc1 = `${letter1}${html}${foot1}`;
+    $('#print-root').innerHTML = `<style>@media print { @page { size: A4 portrait; margin: 10mm 11mm 10mm; } .print-doc { padding: 0 !important; } }</style><div class="print-doc portrait one-page">${doc1}</div>`;
+    const t1 = (html.match(/<h1>([\s\S]*?)<\/h1>/) || [])[1]?.replace(/<[^>]+>/g, '') || 'Documento';
+    showDocument(t1, `<div class="ql-page"><div class="print-doc portrait one-page">${doc1}</div></div>`, 'A4 retrato · uma folha · pronto para imprimir ou salvar em PDF');
+    return;
+  }
   // papel timbrado: marca, sistema e unidade no topo; emissão e uso interno no fim
   const letter = `<header class="doc-letter"><div class="dl-brand">${brandMark(30).replace(/url\(#bm-g\)/g, "#0B3A78")}<div><b>Electrolux Group</b><span>Segurança do Trabalho · Calçados e Uniformes</span></div></div><div class="dl-plant"><b>${esc(settings().plantName || '')}</b><span>Documento de uso interno</span></div></header>`;
   const foot = `<footer class="doc-foot"><span>Emitido em ${now} por ${esc(S.data.user.name)} (${esc(ROLE_LABEL[S.data.user.role] || '')})</span><span>Calçados e Uniformes · Electrolux Group</span></footer>${stamp ? `<div class="doc-stamp">${esc(stamp)}</div>` : ''}`;
@@ -1834,7 +1844,7 @@ async function printRequests(rows, { title, photos = 'none' }) {
       ${r.decisionNote && r.status === 'declined' ? `<h2>Motivo da recusa</h2><p class="doc-text">${esc(r.decisionNote)}</p>` : ''}
       ${(pics.get(r.id) || []).length ? `<h2>Imagens anexadas</h2><div class="doc-pics">${pics.get(r.id).map((p) => `<img src="${p.data}" alt="">`).join('')}</div>` : ''}
       <h2>Histórico</h2><table class="dt"><colgroup><col style="width:30mm"><col style="width:52mm"><col style="width:40mm"><col></colgroup><thead><tr><th>Data</th><th>O que aconteceu</th><th>Por</th><th>Observação</th></tr></thead><tbody>${(r.history || []).map((h) => `<tr><td>${fmt.dt(h.at)}</td><td>${esc(h.action)}</td><td>${esc(h.byName)}</td><td>${esc(h.note || '')}</td></tr>`).join('')}</tbody></table>
-      <div class="sign"><div>Colaborador<br><b>${esc(r.userName)}</b></div><div>Administrador<br><b>${esc(admName(r))}</b></div></div>`, 'portrait', r.code);
+      <div class="sign"><div>Colaborador<br><b>${esc(r.userName)}</b></div><div>Administrador<br><b>${esc(admName(r))}</b></div></div>`, 'portrait', r.code, { onePage: true });
     return;
   }
   const withPics = photos !== 'none';

@@ -757,3 +757,17 @@ td.rcode { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; w
 td.rcode b { display: block; font-weight: 600; }
 td.rcode span { display: block; font-size: 10.5px; color: var(--fg-3, #8a94a3); }
 .print-doc .doc-stamp { margin-top: 1.5mm; text-align: right; font-family: var(--mono, ui-monospace, monospace); font-size: 6.5pt; letter-spacing: 0.04em; color: #B9C0CA; }
+/* documento do pedido em uma única folha A4 */
+.print-doc.one-page .doc-letter { padding-bottom: 2mm; margin-bottom: 3.5mm; }
+.print-doc.one-page h1 { font-size: 15pt; }
+.print-doc.one-page .doc-sub { margin-bottom: 3mm; }
+.print-doc.one-page h2 { margin: 3.5mm 0 1.5mm; }
+.print-doc.one-page table { margin-bottom: 2mm; }
+.print-doc.one-page th, .print-doc.one-page td { padding: 1.1mm 1.8mm; }
+.print-doc.one-page table.dt { font-size: 8pt; }
+.print-doc.one-page .doc-pics { gap: 2.5mm; } .print-doc.one-page .doc-pics img { width: 28mm; height: 28mm; }
+.print-doc.one-page .sign { margin-top: 9mm; }
+.print-doc.one-page .doc-foot { margin-top: 5mm; align-items: flex-end; }
+.print-doc.one-page .doc-foot b { color: var(--ink); font-weight: 600; }
+.print-doc.one-page .doc-foot .doc-stamp { margin: 0; font-size: 9pt; letter-spacing: 0.05em; }
+@media print { .print-doc.one-page { page-break-inside: avoid; } .print-doc.one-page > * { page-break-after: avoid; } }
