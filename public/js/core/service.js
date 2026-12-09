@@ -614,7 +614,7 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
     },
 
     // ADM: registra a requisição (com o código do produto do catálogo) e envia ao comprador, ou recusa com justificativa
-    async admReview(user, { id, decision, note }) {
+    async admReview(user, { id, decision, note, sapOrder }) {
       const r = getReq(id);
       requireRecord(user, r);
       if (!['pending_adm', 'appeal'].includes(r.status)) throw new AppError('Este pedido não está na etapa do ADM.');
@@ -622,10 +622,13 @@ export function createService(repo, { now = () => Date.now(), resolveUser = null
       note = String(note || '').trim();
       if (decision === 'forward') {
         const prot = productCodeText(r);
+        const sap = String(sapOrder ?? r.sapOrder ?? '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{10}$/.test(sap)) throw new AppError('Informe o número do pedido SAP (exatamente 10 caracteres, letras ou números).');
+        r.sapOrder = sap;
         r.protocol = prot || null; r.status = 'buyer'; r.admAt = now(); r.admBy = user.id; r.admByName = user.name; r.admNote = note.slice(0, 600);
-        pushHistory(r, user, fromAppeal ? 'Recurso aceito · reenviado ao comprador' : 'Requisição registrada', [prot && `Código do produto ${prot}`, note].filter(Boolean).join(' · '), 'adm');
-        notify(r.userId, `Pedido ${r.code}: requisição registrada${prot ? ` (código do produto ${prot})` : ''}. Agora está com o comprador.`, r.id, { kind: 'forwarded', reason: note });
-        notify(BUYERS_INBOX, `${r.userName}: ${itemsLabel(r)} · cód. produto ${prot || '—'}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}${fromAppeal ? ' · RECURSO' : ''}`, r.id, { kind: fromAppeal ? 'appeal' : 'new' });
+        pushHistory(r, user, fromAppeal ? 'Recurso aceito · reenviado ao comprador' : 'Requisição registrada', [`Pedido SAP ${sap}`, prot && `Código do produto ${prot}`, note].filter(Boolean).join(' · '), 'adm');
+        notify(r.userId, `Pedido ${r.code}: requisição registrada com o pedido SAP ${sap}${prot ? ` (código do produto ${prot})` : ''}. Agora está com o comprador.`, r.id, { kind: 'forwarded', reason: note });
+        notify(BUYERS_INBOX, `${r.userName}: ${itemsLabel(r)} · pedido SAP ${sap} · cód. produto ${prot || '—'}${r.extraordinary ? ' · EXTRAORDINÁRIO' : ''}${fromAppeal ? ' · RECURSO' : ''}`, r.id, { kind: fromAppeal ? 'appeal' : 'new' });
       } else if (decision === 'decline') {
         if (note.length < 5) throw new AppError('Escreva o motivo da recusa.');
         r.status = 'declined'; r.declinedBy = 'adm'; r.decisionNote = note.slice(0, 600); r.decidedAt = now(); r.decidedByName = user.name;
