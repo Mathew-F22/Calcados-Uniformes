@@ -723,6 +723,9 @@ const VIEWS = {
       row('c-green', 'trend', 'Análises de consumo', 'Quantidade no tempo, itens com maior saída, gasto mensal e justificativas', 'data-action="printAnalytics"'),
       row('c-navy', 'tag', 'Catálogo e contrato', 'Códigos, descrições e preços de cada item', 'data-go="catalogo"'),
     ]));
+    if (isStaff() || isBuyer()) groups.push(group('Custos', [
+      row('c-indigo', 'cart', 'Volume e custo das solicitações', 'Quantidade por tipo de EPI e custo de cada solicitação, colaborador por colaborador', 'data-action="printCosts"'),
+    ]));
     return {
       title: 'Central de impressão',
       sub: 'Todos os relatórios e documentos num só lugar. Cada um abre para conferir antes de imprimir ou salvar em PDF.',
@@ -1555,6 +1558,7 @@ const ACTIONS = {
     renderSoft();
   },
   printAnalytics() { printAnalytics(); },
+  printCosts() { printCosts(); },
   importPickups() { importWindow(); },
   async backup() {
     try { const r = await S.api.call('exportBackup'); downloadOrCopy(`epi-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(r.backup, null, 1), 'application/json'); } catch (e) { toast(e.message, 'err'); }
@@ -2590,6 +2594,59 @@ function printAnalytics() {
       ${R.months.map((m) => `<tr><td>${new Date(m.start).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' })}</td><td class="r">${m.qtyFoot || '—'}</td><td class="r">${m.qtyUni || '—'}</td>${setIds.map((id) => `<td class="r">${m.spend[id] ? fmt.money(m.spend[id]) : '<span class="muted-t">—</span>'}</td>`).join('')}<td class="r"><b>${fmt.money(setIds.reduce((a, id) => a + (m.spend[id] || 0), 0))}</b></td></tr>`).join('')}</tbody></table>
     <h2>Justificativas mais comuns</h2>${cats(R.reqCats, 'Pedidos')}
     <h2>Motivos de recusa mais comuns</h2>${cats(R.decCats, 'Recusas')}`, 'landscape');
+}
+
+// ---------- Volume e custo das solicitações (só gestor, ADM e comprador) ----------
+// Volume: todas as solicitações feitas no app, por tipo de EPI. Custo: preço gravado no pedido × quantidade;
+// pedidos recusados ou cancelados aparecem, mas não entram no custo. Retiradas anteriores importadas ficam de fora.
+function printCosts() {
+  if (!(isStaff() || isBuyer())) return;
+  const NO_COST = ['declined', 'cancelled'];
+  const reqs = S.data.requests.filter((r) => r.source !== 'manual');
+  if (!reqs.length) { toast('Ainda não há solicitações para este documento.', 'info'); return; }
+  const lineValue = (i) => itemPrice(i) * (i.qty || 1);
+  const reqValue = (r) => (r.items || []).reduce((a, i) => a + lineValue(i), 0);
+  const counts = (r) => !NO_COST.includes(r.status);
+  const label = (i) => itemById(itemKey(i))?.short || i.label || itemKey(i);
+  // volume por tipo de EPI
+  const types = new Map();
+  reqs.forEach((r) => (r.items || []).forEach((i) => {
+    const k = itemKey(i);
+    const t = types.get(k) || { label: label(i), kind: i.piece === 'footwear' ? 'Calçado' : 'Uniforme', reqs: new Set(), qty: 0, qtyValid: 0, cost: 0 };
+    t.reqs.add(r.id); t.qty += i.qty || 1;
+    if (counts(r)) { t.qtyValid += i.qty || 1; t.cost += lineValue(i); }
+    types.set(k, t);
+  }));
+  const typeRows = [...types.values()].sort((a, b) => a.kind.localeCompare(b.kind) || b.qty - a.qty);
+  const totalCost = typeRows.reduce((a, t) => a + t.cost, 0);
+  const totalQty = typeRows.reduce((a, t) => a + t.qty, 0);
+  const valid = reqs.filter(counts);
+  // custo por colaborador
+  const people = new Map();
+  reqs.forEach((r) => { const p = people.get(r.userId) || { name: r.userName, matricula: r.matricula, adm: r.teamName || '', list: [], cost: 0 }; p.list.push(r); if (counts(r)) p.cost += reqValue(r); people.set(r.userId, p); });
+  const personList = [...people.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+  personList.forEach((p) => p.list.sort((a, b) => a.createdAt - b.createdAt));
+  const from = Math.min(...reqs.map((r) => r.createdAt)), to = Math.max(...reqs.map((r) => r.createdAt));
+  const scope = isAdmin() ? `time de ${esc(S.data.user.name)}` : 'todos os times';
+  const itemsCell = (r) => (r.items || []).map((i) => `${i.qty || 1}× ${esc(label(i))} <b>${esc(i.piece === 'footwear' ? `nº ${sizeLabel(i.size, i.sizeNote)}` : sizeLabel(i.size, i.sizeNote))}</b>${(r.items || []).length > 1 ? ` <span class="muted-t">${fmt.money(lineValue(i))}</span>` : ''}`).join('<br>');
+  const pct = (v) => (totalCost ? fmt.pct(v / totalCost) : '—');
+  printDoc(`${docHead('Volume e custo das solicitações', [scope, `${fmt.dateY(from)} a ${fmt.dateY(to)}`, 'preço gravado em cada pedido'], [
+      { l: 'Custo total', v: fmt.money(totalCost), e: `${valid.length} solicitação(ões) válidas`, hl: true },
+      { l: 'Solicitações', v: fmt.n(reqs.length), e: `${reqs.length - valid.length} recusada(s) ou cancelada(s)` },
+      { l: 'Peças solicitadas', v: fmt.n(totalQty), e: `${typeRows.length} tipo(s) de EPI` },
+      { l: 'Colaboradores', v: fmt.n(personList.length), e: 'com solicitação' },
+      { l: 'Custo médio', v: fmt.money(personList.length ? totalCost / personList.length : 0), e: 'por colaborador' },
+    ])}
+    <h2>Volume por tipo de EPI</h2><table class="dt"><colgroup><col><col style="width:22mm"><col style="width:24mm"><col style="width:22mm"><col style="width:26mm"><col style="width:28mm"><col style="width:18mm"></colgroup>
+      <thead><tr><th>Item</th><th>Tipo</th><th class="r">Solicitações</th><th class="r">Peças</th><th class="r">Peças válidas</th><th class="r">Custo</th><th class="r">%</th></tr></thead><tbody>
+      ${typeRows.map((t) => `<tr><td><b>${esc(t.label)}</b></td><td>${t.kind}</td><td class="r">${fmt.n(t.reqs.size)}</td><td class="r">${fmt.n(t.qty)}</td><td class="r">${fmt.n(t.qtyValid)}</td><td class="r"><b>${fmt.money(t.cost)}</b></td><td class="r">${pct(t.cost)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td></td><td class="r">${fmt.n(reqs.length)}</td><td class="r">${fmt.n(totalQty)}</td><td class="r">${fmt.n(typeRows.reduce((a, t) => a + t.qtyValid, 0))}</td><td class="r">${fmt.money(totalCost)}</td><td class="r">100%</td></tr></tfoot></table>
+    <h2>Custo por colaborador<span>${personList.length} colaborador(es) · em ordem alfabética</span></h2>
+    ${personList.map((p) => `<section class="doc-block"><div class="blk-head"><b>${esc(p.name || '—')}</b><span class="mono">${esc(p.matricula || '')}</span><span>${p.adm ? `ADM ${esc(p.adm)} · ` : ''}${p.list.length} solicitação(ões) · total ${fmt.money(p.cost)}</span></div>
+      <table class="dt dense"><colgroup><col style="width:30mm"><col><col style="width:30mm"><col style="width:26mm"></colgroup>
+        <thead><tr><th>Pedido</th><th>Itens e tamanhos</th><th>Situação</th><th class="r">Custo</th></tr></thead><tbody>
+        ${p.list.map((r) => `<tr class="${counts(r) ? '' : 'zero'}"><td><b class="mono">${esc(r.code)}</b><span class="sub-t">${fmt.dateY(r.createdAt)}</span>${r.extraordinary ? '<span class="tag-t warn">extraordinário</span>' : ''}</td><td>${itemsCell(r)}</td><td>${docStatus(r.status)}</td><td class="r">${counts(r) ? `<b>${fmt.money(reqValue(r))}</b>` : `<span class="muted-t">${fmt.money(reqValue(r))}</span><span class="sub-t">fora do custo</span>`}</td></tr>`).join('')}</tbody></table></section>`).join('')}
+    <div class="doc-total"><span>Custo total das solicitações</span><b>${fmt.money(totalCost)}</b><em>Recusadas e canceladas aparecem na relação, mas não entram no custo. Retiradas anteriores importadas não são solicitações e ficam de fora.</em></div>`, 'portrait');
 }
 
 boot().catch((e) => { console.error(e); app.innerHTML = `<div class="boot"><div class="empty">${icon('alert')}<b>Não foi possível iniciar</b><span>${esc(e.message)}</span></div></div>`; });
